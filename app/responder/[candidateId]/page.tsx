@@ -10,7 +10,6 @@ export default function AnswerPage() {
   const params = useParams<{ candidateId: string }>();
   const candidateId = params.candidateId;
   const [token, setToken] = useState("");
-  const [examTypeId, setExamTypeId] = useState("");
   const [alternatives, setAlternatives] = useState<string[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string,string>>({});
@@ -31,7 +30,7 @@ export default function AnswerPage() {
       setLoading(false);
       return;
     }
-    setToken(savedToken); setExamTypeId(examId); setAlternatives(parsed);
+    setToken(savedToken); setAlternatives(parsed);
     Promise.all([
       fetch("/api/candidate/questions?examTypeId=" + encodeURIComponent(examId)),
       fetch("/api/candidate/answers?candidateId=" + encodeURIComponent(candidateId), { headers: { "x-candidate-token": savedToken } })
