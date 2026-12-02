@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const title = typeof body.title === "string" ? body.title.slice(0,180) : "";
     const supplied = Array.isArray(body.source_urls) ? body.source_urls : [body.source_url];
-    const candidates = [...new Set(supplied.filter((u: unknown): u is string => typeof u === "string" && isOfficial(u)))].slice(0,8);
+    const candidates: string[] = Array.from(new Set<string>(supplied.filter((u: unknown): u is string => typeof u === "string" && isOfficial(u)))).slice(0,8);
     if (!title || !candidates.length) return NextResponse.json({ error: "Concurso ou fontes oficiais inválidas." }, { status: 400 });
     const pdfs: Array<{url:string;bytes:Buffer}> = [];
     const errors: string[] = [];
