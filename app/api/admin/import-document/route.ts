@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { generateText } from "ai";
+import { generateGeminiText } from "@/lib/gemini";
 import { createHash } from "node:crypto";
 import { isAdminRequest } from "@/lib/admin-auth";
 
@@ -75,12 +75,8 @@ export async function POST(request: NextRequest) {
       : "Você extrai gabaritos de concursos. Analise o PDF e identifique se é gabarito oficial preliminar, definitivo ou definitivo corrigido. Tipo esperado: " + version_type +
         ". Caderno: " + JSON.stringify(exam) + ". Extraia respostas somente quando legíveis e explícitas. Alternativas válidas: " + (exam.alternatives || []).join(", ") +
         ". Responda somente JSON: {\"document_kind\":\"answer_key\",\"version_type\":\"preliminary|final|corrected\",\"answers\":{\"1\":\"A\"},\"complete\":true,\"confidence\":0.0}. Use chaves numéricas em string. Não invente respostas. Se alguma questão estiver ilegível/ausente, complete=false e omita a resposta.";
-    const result = await generateText({
-      model: "google/gemini-2.5-flash",
-      messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "file", mediaType: "application/pdf", data: file.bytes }] }],
-      temperature: 0, maxOutputTokens: 12000, abortSignal: AbortSignal.timeout(50000)
-    });
-    const extracted = parseJson(result.text || "");
+    const result = await generateGeminiText({ prompt, pdf: file.bytes, maxOutputTokens: 12000 });
+    const extracted = parseJson(result);
     if (document_type === "booklet") {
       if (extracted.document_kind !== "question_booklet" || !Array.isArray(extracted.questions))
         throw new Error("O Gemini não confirmou que o PDF é um caderno de questões.");
