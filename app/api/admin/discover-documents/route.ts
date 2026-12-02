@@ -5,7 +5,7 @@ import { isAdminRequest } from "@/lib/admin-auth";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const DOMAINS = ["conhecimento.fgv.br","cebraspe.org.br","concursosfcc.com.br","institutoaocp.org.br","consulplan.net","ibfc.org.br","vunesp.com.br","idecan.org.br","quadrix.org.br","fundatec.org.br","iades.com.br","fumarc.com.br","legalleconcursos.com.br","access.org.br"];
+const DOMAINS = ["conhecimento.fgv.br","netstorage.fgv.br","cebraspe.org.br","concursosfcc.com.br","institutoaocp.org.br","consulplan.net","ibfc.org.br","vunesp.com.br","idecan.org.br","quadrix.org.br","fundatec.org.br","iades.com.br","fumarc.com.br","legalleconcursos.com.br","access.org.br"];
 
 function isOfficial(value: string) {
   try { const u = new URL(value); return u.protocol === "https:" && DOMAINS.some(d => u.hostname === d || u.hostname.endsWith("." + d)); }
@@ -53,6 +53,10 @@ function score(item:{url:string;label:string;kind:string}) {
   if(/edital.{0,20}(001|01)[/._-]?202[0-9]|edital.?n[ºo°.]?\s*001/.test(s)) n+=12;
   if(/edital de abertura|edital.*abertura/.test(s)) n+=10;
   if(/edital/.test(s)) n+=5;
+  // Landing pages are crawled before PDFs of gabaritos/provas: they contain
+  // the official document inventory, including links hosted by FGV storage.
+  if(/conhecimento\.fgv\.br\/concursos\//.test(item.url)) n+=30;
+  if(/netstorage\.fgv\.br/.test(item.url)) n+=8;
   if(/concursos\//.test(s)) n+=3;
   if(/\.pdf(?:$|[?#])/.test(s)) n+=2;
   return n;
@@ -85,6 +89,11 @@ export async function POST(request:NextRequest){
       '"'+query+'" "edital de abertura" PDF',
       '"'+query+'" edital 001 PDF',
       '"'+query+'" edital completo cargos conteúdo programático',
+      ...(fgv?[
+        'site:conhecimento.fgv.br/concursos/ "'+contest.institution+'"',
+        'site:conhecimento.fgv.br/concursos/ "'+contest.title+'"',
+        'site:conhecimento.fgv.br/concursos/ "'+contest.notice_number+'"'
+      ]:[]),
       ...domains.map(domain=>'site:'+domain+' "'+contest.institution+'" edital abertura'),
       ...domains.map(domain=>'site:'+domain+'/concursos/ "'+contest.institution+'" edital')
     ];
@@ -120,13 +129,14 @@ export async function POST(request:NextRequest){
     // Abre primeiro páginas oficiais do concurso e documentos com maior probabilidade de serem o edital inicial.
     const first=[...candidates.values()].sort((a,b)=>score(b)-score(a)).slice(0,20);
     const expanded=[...first];
-    for(const item of first.slice(0,5)){
+    for(const item of first.slice(0,fgv?12:5)){
       if(/\.pdf(?:$|[?#])/i.test(item.url)) continue;
       try{
         const page=await safeGet(item.url);
         if(page.pdf) continue;
         for(const link of linksFrom(page.html,page.url)){
-          const label=link.label||link.url, k=kind(label,link.url);
+          const label=link.label||link.url;
+          const k=kind(label,link.url);
           const found={url:link.url,label,kind:k,found_on:page.url};
           const previous=candidates.get(link.url);
           if(!previous||score(found)>score(previous)) candidates.set(link.url,found);
