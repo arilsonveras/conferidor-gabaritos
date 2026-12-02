@@ -4,6 +4,22 @@ import { randomBytes } from "node:crypto";
 
 export const runtime = "nodejs";
 
+const OFFICIAL_DOMAINS = [
+  "conhecimento.fgv.br", "cebraspe.org.br", "concursosfcc.com.br", "institutoaocp.org.br",
+  "consulplan.net", "ibfc.org.br", "vunesp.com.br", "idecan.org.br", "quadrix.org.br",
+  "fundatec.org.br", "iades.com.br", "fumarc.com.br", "legalleconcursos.com.br", "access.org.br"
+];
+
+function officialUrl(value: string | null) {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && OFFICIAL_DOMAINS.some(domain =>
+      parsed.hostname === domain || parsed.hostname.endsWith("." + domain)
+    );
+  } catch { return false; }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -23,6 +39,25 @@ export async function POST(request: NextRequest) {
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !key) return NextResponse.json({ error: "Serviço indisponível." }, { status: 503 });
     const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    const { data: exam, error: examError } = await supabase.from("exam_types")
+      .select("id, position_id, structure_status").eq("id", examTypeId).maybeSingle();
+    if (examError || !exam || exam.structure_status !== "verified" || exam.position_id !== positionId) {
+      return NextResponse.json({ error: "Este caderno não está validado para preenchimento." }, { status: 409 });
+    }
+    const { data: position } = await supabase.from("positions").select("id, contest_id")
+      .eq("id", positionId).maybeSingle();
+    if (!position || position.contest_id !== contestId) return NextResponse.json({ error: "Cargo não corresponde ao concurso selecionado." }, { status: 400 });
+    const { data: contest } = await supabase.from("contests").select("id, status")
+      .eq("id", contestId).maybeSingle();
+    if (!contest || contest.status !== "published") return NextResponse.json({ error: "Concurso indisponível." }, { status: 409 });
+    const { data: keys, error: keyError } = await supabase.from("answer_key_versions")
+      .select("id, source_url").eq("exam_type_id", examTypeId)
+      .eq("is_current", true).eq("verified_by_admin", true).limit(5);
+    if (keyError || !keys?.some(item => officialUrl(item.source_url))) {
+      return NextResponse.json({ error: "O gabarito oficial deste caderno ainda não foi confirmado." }, { status: 409 });
+    }
+
     const token = randomBytes(32).toString("hex");
     const { data, error } = await supabase.rpc("create_candidate_submission", {
       p_contest_id: contestId, p_position_id: positionId, p_exam_type_id: examTypeId,
