@@ -10,6 +10,7 @@ export default function AnswerPage() {
   const params = useParams<{ candidateId: string }>();
   const candidateId = params.candidateId;
   const [token, setToken] = useState("");
+  const [examTypeId, setExamTypeId] = useState("");
   const [alternatives, setAlternatives] = useState<string[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string,string>>({});
@@ -30,7 +31,7 @@ export default function AnswerPage() {
       setLoading(false);
       return;
     }
-    setToken(savedToken); setAlternatives(parsed);
+    setToken(savedToken); setExamTypeId(examId); setAlternatives(parsed);
     Promise.all([
       fetch("/api/candidate/questions?examTypeId=" + encodeURIComponent(examId)),
       fetch("/api/candidate/answers?candidateId=" + encodeURIComponent(candidateId), { headers: { "x-candidate-token": savedToken } })
@@ -123,7 +124,7 @@ export default function AnswerPage() {
             : <p>O gabarito foi comparado, mas as regras de pontuação e eliminação não estão confirmadas. Este resultado não permite declarar aprovação ou reprovação.</p>}
           {result.rulesVerified && result.eliminationReasons?.length > 0 && <ul>{result.eliminationReasons.map((reason,index) => <li key={index}>{reason}</li>)}</ul>}
           {result.disciplineBreakdown?.length > 0 && <><h3>Desempenho por disciplina</h3><ul>{result.disciplineBreakdown.map(item => <li key={item.discipline}>{item.discipline}: {item.correct}/{item.total} acertos</li>)}</ul></>}
-          <button type="button" onClick={() => setResult(null)}>Voltar às respostas</button>
+          <div className="ranking-actions"><a className="ranking-link" href={examTypeId ? "/ranking/" + examTypeId : "/provas"}>Ver ranking deste caderno</a><button type="button" onClick={() => setResult(null)}>Voltar às respostas</button></div>
         </section>}
       </section>
       <footer>O token de acesso fica armazenado somente nesta sessão do navegador. Não compartilhe o acesso à sua conferência.</footer>
