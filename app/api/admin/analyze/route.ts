@@ -22,14 +22,14 @@ function isOfficial(value: string) {
   } catch { return false; }
 }
 
-function getDb() {
+type DownloadedDocument =\n  | { kind: "pdf"; url: string; data: string }\n  | { kind: "text"; url: string; data: string };\n\nfunction getDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Configuração do Supabase incompleta no Vercel.");
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-async function downloadDocument(url: string) {
+async function downloadDocument(url: string): Promise<DownloadedDocument> {
   if (!isOfficial(url)) throw new Error("O documento não pertence a um domínio oficial autorizado da banca.");
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; ConferidorDeGabaritos/1.0)" },
@@ -73,7 +73,7 @@ async function downloadDocument(url: string) {
   return { kind: "text" as const, url: finalUrl, data: text };
 }
 
-async function analyzeWithGateway(document: Awaited<ReturnType<typeof downloadDocument>>, contestTitle: string) {
+async function analyzeWithGateway(document: DownloadedDocument, contestTitle: string) {
   const prompt = `
 Você é um extrator rigoroso de dados de editais de concursos públicos brasileiros.
 Analise o documento fornecido e devolva APENAS JSON válido.
