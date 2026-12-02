@@ -22,6 +22,8 @@ export default function AdminPage() {
   const [keyForm,setKeyForm]=useState({version_type:"final",source_url:"",answers:""});
   const [importForm,setImportForm]=useState({document_type:"booklet",version_type:"final",document_url:""});
   const [importResult,setImportResult]=useState<any>(null);
+  const [discoveryResults,setDiscoveryResults]=useState<any[]>([]);
+  const [discoveryNotice,setDiscoveryNotice]=useState("");
   const positions=contests.find(c=>c.id===selectedContest)?.positions||[];
   const exams=positions.find(p=>p.id===selectedPosition)?.exam_types||[];
   const chosenExam=exams.find(e=>e.id===selectedExam);
@@ -50,6 +52,19 @@ export default function AdminPage() {
         : "Documento analisado, mas não foi aceito como edital de abertura completo. Nenhum cargo foi cadastrado.");
       await load();
     }catch(e){setMessage(e instanceof Error?e.message:"Falha na análise automática.");}
+    finally{setBusy(false);}
+  }
+  async function discoverOfficialDocuments(){
+    if(!selectedContest){setMessage("Selecione o concurso para localizar os documentos.");return;}
+    setBusy(true);setMessage("");setDiscoveryResults([]);setDiscoveryNotice("");
+    try{
+      const response=await fetch("/api/admin/discover-documents",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contest_id:selectedContest})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Falha na pesquisa.");
+      setDiscoveryResults(data.results||[]);
+      setDiscoveryNotice(data.notice||"");
+      setMessage((data.results||[]).length+" documento(s) oficial(is) localizado(s).");
+    }catch(e){setMessage(e instanceof Error?e.message:"Falha ao localizar documentos oficiais.");}
     finally{setBusy(false);}
   }
   async function importOfficialDocument(e:FormEvent){
@@ -91,6 +106,22 @@ export default function AdminPage() {
       </div>
     </section>
     <section className="search admin-card" style={{marginTop:24}}>
+      <h2>Localizar documentos automaticamente</h2>
+      <p>Pesquise pelo nome do concurso e pela banca. O sistema procura editais, anexos, cadernos e gabaritos, filtrando os resultados para os domínios oficiais autorizados.</p>
+      <label>Concurso para pesquisar<select value={selectedContest} onChange={e=>{setSelectedContest(e.target.value);setDiscoveryResults([]);}}><option value="">Selecione o concurso</option>{contests.map(c=><option key={c.id} value={c.id}>{c.title} — {c.organizer||"Banca não informada"}</option>)}</select></label>
+      <button type="button" disabled={busy||!selectedContest} onClick={discoverOfficialDocuments}>{busy?"Pesquisando páginas oficiais...":"Pesquisar documentos oficiais"}</button>
+      {discoveryNotice&&<p className="admin-help">{discoveryNotice}</p>}
+      {discoveryResults.length>0&&<div style={{marginTop:16,display:"grid",gap:12}}>
+        {discoveryResults.map((item:any)=><article key={item.url} style={{padding:12,border:"1px solid var(--border, #ddd)",borderRadius:10}}>
+          <strong>{item.kind}</strong><p style={{margin:"6px 0"}}>{item.label}</p>
+          <p className="admin-help">Origem: {item.found_on}</p>
+          <a href={item.url} target="_blank" rel="noreferrer">Abrir documento oficial</a>
+          <button type="button" className="secondary-button" style={{marginTop:8}} onClick={()=>{setImportForm({...importForm,document_url:item.url,document_type:item.kind==="Gabarito"?"answer_key":"booklet"});document.getElementById("official-pdf-import")?.scrollIntoView({behavior:"smooth",block:"center"});}}>Usar este link na importação</button>
+        </article>)}
+      </div>}
+      {discoveryResults.length===0&&discoveryNotice&&<p className="admin-help">Nenhum documento oficial foi encontrado nesta pesquisa. Você pode tentar novamente mais tarde.</p>}
+    </section>
+    <section id="official-pdf-import" className="search admin-card" style={{marginTop:24}}>
       <h2>Importar caderno ou gabarito oficial com IA</h2>
       <p>Informe o link direto do PDF publicado pela banca. O Gemini extrai os dados e salva somente quando a sequência estiver completa. O resultado fica pendente de conferência administrativa.</p>
       <form className="search" onSubmit={importOfficialDocument}>
