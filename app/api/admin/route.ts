@@ -28,7 +28,7 @@ export async function GET() {
     const supabase = db();
     const { data, error } = await supabase.from("contests").select(`
       id,title,institution,organizer,notice_number,official_url,exam_date,status,
-      positions(id,name,specialty,vacancies,exam_types(id,code,question_count,alternatives,structure_status,rules_verified,questions(id,question_number,discipline,module,weight,annulled),answer_key_versions(id,version_type,source_url,answers,is_current,verified_by_admin)))
+      positions(id,name,specialty,vacancies,exam_types(id,code,question_count,alternatives,structure_status,rules_verified,questions(id,question_number,discipline,module,weight,annulled),answer_key_versions(id,version_type,source_url,answers,is_current,verified_by_admin,verified_automatically,extraction_confidence)))
     `).order("created_at", { ascending: false }).limit(100);
     if (error) throw error;
     return NextResponse.json({ contests: data || [] });
@@ -115,6 +115,28 @@ export async function POST(request: NextRequest) {
       }).select("id,version_type,is_current,verified_by_admin").single();
       if (error) throw error;
       return NextResponse.json({ item: data });
+    }
+
+    if (body.action === "approve_extracted_key") {
+      if (typeof body.answer_key_id !== "string") return NextResponse.json({ error: "Gabarito pendente não identificado." }, { status: 400 });
+      const { data: pending, error: pendingError } = await supabase.from("answer_key_versions")
+        .select("id,exam_type_id,source_url,answers,version_type,verified_by_admin")
+        .eq("id", body.answer_key_id).single();
+      if (pendingError || !pending) throw new Error("Gabarito pendente não encontrado.");
+      if (pending.verified_by_admin || !officialUrl(pending.source_url)) return NextResponse.json({ error: "Este gabarito já foi validado ou a origem não é oficial." }, { status: 409 });
+      const { data: exam, error: examError } = await supabase.from("exam_types").select("question_count,alternatives").eq("id", pending.exam_type_id).single();
+      if (examError) throw examError;
+      const answers = pending.answers as Record<string, unknown>;
+      const keys = Object.keys(answers || {});
+      const expected = Array.from({length: exam.question_count}, (_, i) => String(i + 1));
+      const alternatives = (exam.alternatives as string[]).map((x: string) => x.toUpperCase());
+      const complete = keys.length === exam.question_count && expected.every(k => Object.prototype.hasOwnProperty.call(answers, k) && alternatives.includes(String(answers[k]).toUpperCase()));
+      if (!complete) return NextResponse.json({ error: "O gabarito pendente não contém todas as questões ou possui alternativas inválidas." }, { status: 409 });
+      const { error: clearError } = await supabase.from("answer_key_versions").update({is_current:false}).eq("exam_type_id", pending.exam_type_id);
+      if (clearError) throw clearError;
+      const { error } = await supabase.from("answer_key_versions").update({is_current:true,verified_by_admin:true,verified_automatically:false}).eq("id", pending.id);
+      if (error) throw error;
+      return NextResponse.json({ approved: true });
     }
 
     if (body.action === "set_exam_verified") {
