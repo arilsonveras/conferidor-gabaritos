@@ -25,6 +25,7 @@ export default function ProvasPage() {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [consent, setConsent] = useState(false);
+  const [requestedSearchUnavailable, setRequestedSearchUnavailable] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -34,9 +35,16 @@ export default function ProvasPage() {
       if (active) {
         const available = data.results || [];
         setContests(available);
-        const requestedContest = new URLSearchParams(window.location.search).get("concurso");
+        const params = new URLSearchParams(window.location.search);
+        const requestedContest = params.get("concurso");
+        const requestedSearch = params.get("busca");
         if (requestedContest && available.some((item: Contest) => item.id === requestedContest)) {
           setContestId(requestedContest);
+        } else if (requestedSearch) {
+          const normalized = requestedSearch.trim().toLocaleLowerCase("pt-BR");
+          const match = available.find((item: Contest) => item.title.trim().toLocaleLowerCase("pt-BR") === normalized);
+          if (match) setContestId(match.id);
+          else setRequestedSearchUnavailable(true);
         }
         if (data.message) setError(data.message);
       }
@@ -83,6 +91,7 @@ export default function ProvasPage() {
         <h1>Encontre a prova que você realizou.</h1>
         <p className="intro">Os cargos, especialidades, cadernos e gabaritos são carregados de fontes oficiais e só aparecem após validação.</p>
         {loading && <p className="notice">Carregando provas cadastradas...</p>}
+        {!loading && requestedSearchUnavailable && <div className="notice">Este concurso foi localizado na pesquisa, mas ainda não possui caderno e gabarito oficial validados para preenchimento. Assim que a validação for concluída, ele ficará disponível aqui.</div>}
         {!loading && contests.length === 0 && <div className="search">
           <h2>Catálogo em preparação</h2>
           <p>{error || "Ainda não há provas publicadas com caderno e gabarito oficial validados."}</p>
