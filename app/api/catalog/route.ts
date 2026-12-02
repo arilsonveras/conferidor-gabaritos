@@ -1,96 +1,14 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-export const dynamic = "force-dynamic";
-
-const OFFICIAL_BOARD_DOMAINS = [
-  "conhecimento.fgv.br", "cebraspe.org.br", "concursosfcc.com.br",
-  "institutoaocp.org.br", "consulplan.net", "ibfc.org.br", "vunesp.com.br",
-  "idecan.org.br", "quadrix.org.br", "fundatec.org.br", "iades.com.br",
-  "fumarc.com.br", "legalleconcursos.com.br", "access.org.br"
-];
-
-function isOfficialBoardUrl(value: string | null) {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && OFFICIAL_BOARD_DOMAINS.some(
-      domain => url.hostname === domain || url.hostname.endsWith("." + domain)
-    );
-  } catch {
-    return false;
-  }
-}
-
-export async function GET() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!url || !key) {
-    return NextResponse.json(
-      { results: [], error: "Catálogo temporariamente indisponível: configuração do banco ausente." },
-      { status: 503 }
-    );
-  }
-
-  const supabase = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false }
-  });
-
-  const { data, error } = await supabase
-    .from("contests")
-    .select(`
-      id, title, institution, organizer, notice_number, official_url, exam_date,
-      positions (
-        id, name, specialty, vacancies,
-        exam_types (
-          id, code, question_count, alternatives, rules_verified, structure_status,
-          answer_key_versions (
-            id, version_type, source_url, is_current, verified_by_admin
-          )
-        )
-      )
-    `)
-    .eq("status", "published")
-    .order("title", { ascending: true });
-
-  if (error) {
-    console.error("Catalog query failed:", error.message);
-    return NextResponse.json(
-      { results: [], error: "Não foi possível carregar o catálogo oficial." },
-      { status: 503 }
-    );
-  }
-
-  const results = (data || []).map(contest => ({
-    ...contest,
-    positions: (contest.positions || []).map(position => ({
-      ...position,
-      exam_types: (position.exam_types || []).flatMap(exam => {
-        const verifiedKeys = (exam.answer_key_versions || []).filter(
-          answerKey => answerKey.is_current === true &&
-            answerKey.verified_by_admin === true &&
-            isOfficialBoardUrl(answerKey.source_url)
-        );
-        if (exam.structure_status !== "verified" || verifiedKeys.length === 0) return [];
-        return [{
-          id: exam.id,
-          code: exam.code,
-          question_count: exam.question_count,
-          alternatives: exam.alternatives,
-          rules_verified: exam.rules_verified,
-          structure_status: exam.structure_status,
-          answer_key: verifiedKeys[0]
-        }];
-      })
-    })).filter(position => position.exam_types.length > 0)
-  })).filter(contest => contest.positions.length > 0);
-
-  return NextResponse.json({
-    results,
-    count: results.length,
-    message: results.length
-      ? null
-      : "Ainda não há provas publicadas com caderno validado e gabarito oficial atual confirmado pela banca. Nenhuma opção fictícia será exibida."
-  });
+import {NextResponse} from "next/server";
+import {createClient} from "@supabase/supabase-js";
+export const dynamic="force-dynamic";
+const DOMAINS=["conhecimento.fgv.br","cebraspe.org.br","concursosfcc.com.br","institutoaocp.org.br","consulplan.net","ibfc.org.br","vunesp.com.br","idecan.org.br","quadrix.org.br","fundatec.org.br","iades.com.br","fumarc.com.br","legalleconcursos.com.br","access.org.br"];
+function official(v:string|null){if(!v)return false;try{const u=new URL(v);return u.protocol==="https:"&&DOMAINS.some(d=>u.hostname===d||u.hostname.endsWith("."+d));}catch{return false;}}
+export async function GET(){
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+ if(!url||!key)return NextResponse.json({results:[],error:"Catálogo temporariamente indisponível."},{status:503});
+ const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data,error}=await db.from("contests").select(`id,title,institution,organizer,notice_number,official_url,exam_date,created_at,positions(id,name,specialty,vacancies,exam_types(id,code,question_count,structure_status,answer_key_versions(id,source_url,is_current,verified_by_admin,verified_automatically)))`).eq("status","published").order("exam_date",{ascending:false,nullsFirst:false}).order("created_at",{ascending:false});
+ if(error){console.error("Catalog query failed:",error.message);return NextResponse.json({results:[],error:"Não foi possível carregar o catálogo oficial."},{status:503});}
+ const results=(data||[]).filter(c=>official(c.official_url)).map(c=>({...c,positions:(c.positions||[]).map(p=>({...p,exam_types:(p.exam_types||[]).flatMap(e=>{const keys=(e.answer_key_versions||[]).filter(k=>k.is_current===true&&k.verified_by_admin===true&&k.verified_automatically!==true&&official(k.source_url));if(e.structure_status!=="verified"||!keys.length)return [];return [{id:e.id,code:e.code,question_count:e.question_count}];})})).filter(p=>p.exam_types.length)})).filter(c=>c.positions.length);
+ return NextResponse.json({results,count:results.length,unique_by:"contest_id",sort:"exam_date_desc"});
 }
