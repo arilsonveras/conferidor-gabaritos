@@ -16,6 +16,9 @@ export default function ConcursoPage() {
     const params = new URLSearchParams(window.location.search);
     const contestTitle = params.get("titulo") || "";
     const edital = params.get("edital") || "";
+    let fontes: string[] = [];
+    try { fontes = JSON.parse(params.get("fontes") || "[]"); } catch { fontes = []; }
+    if (!fontes.length && edital) fontes = [edital];
     setTitle(contestTitle);
     setSourceUrl(edital);
     if (!contestTitle || !edital) {
@@ -23,7 +26,7 @@ export default function ConcursoPage() {
       setLoading(false);
       return;
     }
-    fetch("/api/contest/analyze-edital", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: contestTitle, source_url: edital }) })
+    fetch("/api/contest/analyze-edital", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: contestTitle, source_urls: fontes }) })
       .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Não foi possível analisar o edital."); setAnalysis(data); })
       .catch(reason => setError(reason instanceof Error ? reason.message : "Falha na análise do edital."))
       .finally(() => setLoading(false));
