@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isAdminRequest } from "@/lib/admin-auth";
+import { generateText } from "ai";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -72,9 +73,7 @@ async function downloadDocument(url: string) {
   return { kind: "text" as const, url: finalUrl, data: text };
 }
 
-async function analyzeWithGemini(document: Awaited<ReturnType<typeof downloadDocument>>, contestTitle: string) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("Falta configurar GEMINI_API_KEY nas variáveis de ambiente do Vercel.");
+async function analyzeWithGateway(document: Awaited<ReturnType<typeof downloadDocument>>, contestTitle: string) {
   const prompt = `
 Você é um extrator rigoroso de dados de editais de concursos públicos brasileiros.
 Analise o documento fornecido e devolva APENAS JSON válido.
@@ -88,7 +87,7 @@ REGRAS OBRIGATÓRIAS:
 - Extraia disciplinas e tópicos do conteúdo programático por cargo/especialidade, sem misturar conteúdo de cargos diferentes.
 - Extraia quantidade de questões e tipos de caderno somente se expressos no documento.
 - Data da prova em YYYY-MM-DD somente se confirmada.
-- Se o documento não for o edital de abertura ou não tiver conteúdo programático confiável, elegible=false e explique em reason.
+- Se o documento não for o edital de abertura ou não tiver conteúdo programático confiável, eligible=false e explique em reason.
 - Não confunda número de vagas com cadastro reserva. Não transforme títulos de seções ou palavras soltas em disciplinas.
 Formato:
 {
@@ -108,28 +107,29 @@ Formato:
 }
 Se não houver prova/caderno descrito, deixe exam_types vazio. Se conteúdo programático não estiver localizado de forma confiável, eligible=false.
 `;
-  const parts: any[] = [{ text: prompt }];
-  if (document.kind === "pdf") parts.push({ inline_data: { mime_type: "application/pdf", data: document.data } });
-  else parts.push({ text: "TEXTO EXTRAÍDO DA PÁGINA OFICIAL:\\n" + document.data });
-  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
-    }),
-    signal: AbortSignal.timeout(45000)
-  });
-  const payload = await response.json();
-  if (!response.ok) {
-    const detail = payload?.error?.message || "Erro na API Gemini (" + response.status + ").";
-    throw new Error(detail.slice(0, 500));
+  const content: any[] = [{ type: "text", text: prompt }];
+  if (document.kind === "pdf") {
+    content.push({
+      type: "file",
+      mediaType: "application/pdf",
+      data: Buffer.from(document.data, "base64")
+    });
+  } else {
+    content.push({ type: "text", text: "TEXTO EXTRAÍDO DA PÁGINA OFICIAL:\\n" + document.data });
   }
-  const output = payload?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("");
-  if (!output) throw new Error("O Gemini não retornou uma análise utilizável.");
-  const clean = output.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "");
+
+  const result = await generateText({
+    model: "google/gemini-2.5-flash",
+    messages: [{ role: "user", content }],
+    temperature: 0.1,
+    maxOutputTokens: 12000,
+    abortSignal: AbortSignal.timeout(50000)
+  });
+  const output = result.text?.trim();
+  if (!output) throw new Error("O Gemini pelo Vercel AI Gateway não retornou uma análise utilizável.");
+  const clean = output.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try { return JSON.parse(clean); }
-  catch { throw new Error("O Gemini retornou dados em formato inválido. Nenhum cadastro foi realizado."); }
+  catch { throw new Error("O modelo retornou dados em formato inválido. Nenhum cadastro foi realizado."); }
 }
 
 export async function POST(request: NextRequest) {
@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
     if (contestError || !contest) throw new Error("Concurso não encontrado.");
     if (!contest.official_url || !isOfficial(contest.official_url)) throw new Error("Informe primeiro a URL HTTPS do edital em domínio oficial da banca.");
     const document = await downloadDocument(contest.official_url);
-    const analysis = await analyzeWithGemini(document, contest.title);
+    const analysis = await analyzeWithGateway(document, contest.title);
     if (!analysis || typeof analysis !== "object") throw new Error("Análise do Gemini inválida.");
     const documentType = String(analysis.document_type || "other");
     const eligible = analysis.eligible === true && documentType === "opening_notice";
@@ -213,7 +213,7 @@ export async function POST(request: NextRequest) {
       note: "Cargos e cadernos foram cadastrados como rascunho. Questões e gabaritos dependem dos respectivos documentos oficiais; nada foi publicado automaticamente."
     });
   } catch (error) {
-    console.error("Gemini edital analysis failed:", error);
+    console.error("AI Gateway edital analysis failed:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Falha na análise automática." }, { status: 500 });
   }
 }
