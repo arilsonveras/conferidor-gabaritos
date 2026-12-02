@@ -2,6 +2,13 @@
 
 import { useEffect, useState } from "react";
 
+type AnswerKey = {
+  id: string;
+  version_type: string;
+  source_url: string;
+  is_current: boolean;
+  verified_by_admin: boolean;
+};
 type ExamType = {
   id: string;
   code: string;
@@ -9,12 +16,19 @@ type ExamType = {
   alternatives: string[];
   rules_verified: boolean;
   structure_status: string;
+  answer_key: AnswerKey;
 };
 type Position = { id: string; name: string; specialty: string | null; vacancies: number | null; exam_types: ExamType[] };
 type Contest = {
   id: string; title: string; institution: string | null; organizer: string | null;
   notice_number: string | null; official_url: string | null; exam_date: string | null;
   positions: Position[];
+};
+
+const answerKeyLabel: Record<string, string> = {
+  corrected: "Gabarito definitivo corrigido",
+  final: "Gabarito definitivo",
+  preliminary: "Gabarito preliminar"
 };
 
 export default function ProvasPage() {
@@ -60,14 +74,14 @@ export default function ProvasPage() {
       <section className="hero">
         <div className="eyebrow">SELEÇÃO COM BASE EM DOCUMENTOS VALIDADOS</div>
         <h1>Encontre a prova que você realizou.</h1>
-        <p className="intro">Os cargos, especialidades e tipos de prova são carregados do catálogo oficial. Opções sem validação não são disponibilizadas.</p>
+        <p className="intro">Os cargos, especialidades, cadernos e gabaritos são carregados de fontes oficiais e só aparecem após validação.</p>
 
         {loading && <p className="notice">Carregando provas cadastradas...</p>}
         {!loading && contests.length === 0 && (
           <div className="search">
             <h2>Catálogo em preparação</h2>
-            <p>{error || "Ainda não há provas publicadas com estrutura validada."}</p>
-            <p>Assim que os editais, cargos e provas forem conferidos, as opções aparecerão aqui automaticamente.</p>
+            <p>{error || "Ainda não há provas publicadas com caderno e gabarito oficial validados."}</p>
+            <p>As opções aparecerão aqui quando o edital, a estrutura do caderno e o gabarito correspondente forem confirmados.</p>
             <a href="/">Voltar à pesquisa de concursos</a>
           </div>
         )}
@@ -102,15 +116,18 @@ export default function ProvasPage() {
               <h3>Prova identificada</h3>
               <p>{position?.name}{position?.specialty ? " — " + position.specialty : ""}</p>
               <p>{exam.question_count} questões · Alternativas: {exam.alternatives.join(", ")}</p>
-              <p className="catalog-meta">Estrutura validada no cadastro oficial.</p>
-              {contest?.official_url && <a href={contest.official_url} target="_blank" rel="noreferrer">Consultar edital / fonte oficial ↗</a>}
-              <p>O preenchimento das respostas será liberado na próxima etapa, após a confirmação do gabarito correspondente.</p>
+              <p className="catalog-meta">Caderno validado · {answerKeyLabel[exam.answer_key.version_type] || "Gabarito oficial validado"}</p>
+              {exam.answer_key.source_url && <a href={exam.answer_key.source_url} target="_blank" rel="noreferrer">Consultar gabarito oficial ↗</a>}
+              {contest?.official_url && <p><a href={contest.official_url} target="_blank" rel="noreferrer">Consultar edital oficial ↗</a></p>}
+              {exam.rules_verified
+                ? <p>Estrutura e regras de correção confirmadas. O próximo passo é liberar o preenchimento e o cálculo do resultado.</p>
+                : <p>O gabarito está confirmado, mas as regras de pontuação e eliminação ainda não foram validadas. A conferência de acertos poderá ser separada da classificação.</p>}
             </div>}
           </div>
         )}
         {!loading && error && contests.length > 0 && <p className="notice">{error}</p>}
       </section>
-      <footer>Somente provas cadastradas e validadas são exibidas. O catálogo não cria cargos, cadernos ou regras por suposição.</footer>
+      <footer>Somente provas com caderno validado e gabarito atual confirmado em fonte oficial são exibidas. Nenhuma opção é criada por suposição.</footer>
     </main>
   );
 }
