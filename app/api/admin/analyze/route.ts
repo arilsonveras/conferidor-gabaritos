@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isAdminRequest } from "@/lib/admin-auth";
-import { generateText } from "ai";
+import { generateGeminiText } from "@/lib/gemini";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -111,29 +111,16 @@ Formato:
 }
 Se não houver prova/caderno descrito, deixe exam_types vazio. Se conteúdo programático não estiver localizado de forma confiável, eligible=false.
 `;
-  const content: any[] = [{ type: "text", text: prompt }];
-  if (document.kind === "pdf") {
-    content.push({
-      type: "file",
-      mediaType: "application/pdf",
-      data: Buffer.from(document.data, "base64")
-    });
-  } else {
-    content.push({ type: "text", text: "TEXTO EXTRAÍDO DA PÁGINA OFICIAL:\n" + document.data });
-  }
-
-  const result = await generateText({
-    model: "google/gemini-2.5-flash",
-    messages: [{ role: "user", content }],
-    temperature: 0.1,
-    maxOutputTokens: 12000,
-    abortSignal: AbortSignal.timeout(50000)
+  const fullPrompt = document.kind === "text"
+    ? prompt + "\\n\\nTEXTO EXTRAÍDO DA PÁGINA OFICIAL:\\n" + document.data
+    : prompt;
+  const result = await generateGeminiText({
+    prompt: fullPrompt,
+    pdf: document.kind === "pdf" ? Buffer.from(document.data, "base64") : undefined,
+    maxOutputTokens: 12000
   });
-  const output = result.text?.trim();
-  if (!output) throw new Error("O Gemini pelo Vercel AI Gateway não retornou uma análise utilizável.");
-  const clean = output.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  try { return JSON.parse(clean); }
-  catch { throw new Error("O modelo retornou dados em formato inválido. Nenhum cadastro foi realizado."); }
+  try { return JSON.parse(result.trim().replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "")); }
+  catch { throw new Error("O Gemini retornou dados em formato inválido. Nenhum cadastro foi realizado."); }
 }
 
 export async function POST(request: NextRequest) {
@@ -217,7 +204,7 @@ export async function POST(request: NextRequest) {
       note: "Cargos e cadernos foram cadastrados como rascunho. Questões e gabaritos dependem dos respectivos documentos oficiais; nada foi publicado automaticamente."
     });
   } catch (error) {
-    console.error("AI Gateway edital analysis failed:", error);
+    console.error("Gemini edital analysis failed:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Falha na análise automática." }, { status: 500 });
   }
 }
