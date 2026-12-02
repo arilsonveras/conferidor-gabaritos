@@ -9,13 +9,13 @@ const BOARDS: Record<string,string> = {
 };
 function boardFor(host:string){return Object.entries(BOARDS).find(([,domain])=>host===domain||host.endsWith("."+domain));}
 function decode(value:string){return value.replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&#x([0-9a-f]+);/gi,(_,h:string)=>String.fromCharCode(parseInt(h,16)));}
-function clean(value:string){return decode(value).replace(/<[^>]+>/g,"").replace(/\\s+/g," ").trim();}
+function clean(value:string){return decode(value).replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();}
 function resolveUrl(raw:string){
  try{
   const u=new URL(raw);
   if(u.hostname==="www.bing.com"||u.hostname==="bing.com"){
    const token=u.searchParams.get("u")||"";
-   if(token.startsWith("a1")){const decoded=Buffer.from(token.slice(2),"base64").toString("utf8");if(/^https?:\\/\\//i.test(decoded))return decoded;}
+   if(token.startsWith("a1")){const decoded=Buffer.from(token.slice(2),"base64").toString("utf8");if(/^https?:\/\//i.test(decoded))return decoded;}
   }
   return raw;
  }catch{return raw;}
@@ -30,9 +30,9 @@ function kind(title:string,description:string){
  return "Documento oficial";
 }
 function contestKey(title:string,board:string){
- const cleaned=title.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"")
- .replace(/\\.(pdf|docx?)\\b/g," ").replace(/\\b(edital de abertura|edital|retifica[cç][aã]o|gabarito preliminar|gabarito definitivo|gabarito|caderno de prova|caderno|prova objetiva|prova|anexo|resultado)\\b/g," ")
- .replace(/[^a-z0-9]+/g," ").replace(/\\s+/g," ").trim();
+ const cleaned=title.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+ .replace(/\.(pdf|docx?)\b/g," ").replace(/\b(edital de abertura|edital|retifica[cç][aã]o|gabarito preliminar|gabarito definitivo|gabarito|caderno de prova|caderno|prova objetiva|prova|anexo|resultado)\b/g," ")
+ .replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();
  return board+":"+cleaned;
 }
 async function searchDomain(q:string,board:string,domain:string){
@@ -40,15 +40,15 @@ async function searchDomain(q:string,board:string,domain:string){
  const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; ConferidorDeGabaritos/1.0)"},cache:"no-store",signal:AbortSignal.timeout(9000)});
  if(!response.ok)return [];
  const xml=await response.text();
- return [...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)].flatMap(match=>{
-  const item=match[1],title=clean(item.match(/<title>([\\s\\S]*?)<\\/title>/i)?.[1]||"");
-  const raw=clean(item.match(/<link>([\\s\\S]*?)<\\/link>/i)?.[1]||"");
-  const source_url=resolveUrl(raw),description=clean(item.match(/<description>([\\s\\S]*?)<\\/description>/i)?.[1]||"");
+ return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].flatMap(match=>{
+  const item=match[1],title=clean(item.match(/<title>([\s\S]*?)<\/title>/i)?.[1]||"");
+  const raw=clean(item.match(/<link>([\s\S]*?)<\/link>/i)?.[1]||"");
+  const source_url=resolveUrl(raw),description=clean(item.match(/<description>([\s\S]*?)<\/description>/i)?.[1]||"");
   try{
    const parsed=new URL(source_url),actual=boardFor(parsed.hostname);
    if(!actual||actual[0]!==board||!title)return [];
    const s=(title+" "+description).toLocaleLowerCase("pt-BR");
-   if(/rela[cç][aã]o de candidatos por vaga|demanda de candidatos|candidato por vaga|gabarito extraoficial|resultado final dos aprovados/.test(s))return [];
+   if(/relação de candidatos por vaga|demanda de candidatos|candidato por vaga|gabarito extraoficial|resultado final dos aprovados/.test(s))return [];
    const docKind=kind(title,description);
    return [{title,source_url,board,description:description.slice(0,300),kind:docKind,contest_key:contestKey(title,board),eligible_as_opening_notice:docKind==="Edital"}];
   }catch{return [];}
@@ -57,9 +57,8 @@ async function searchDomain(q:string,board:string,domain:string){
 export async function GET(request:NextRequest){
  const q=(request.nextUrl.searchParams.get("q")||"concurso público 2026").trim();
  if(q.length<3||q.length>160)return NextResponse.json({results:[],error:"A pesquisa deve ter entre 3 e 160 caracteres."},{status:400});
- const domains=Object.entries(BOARDS);
  try{
-  const batches=await Promise.allSettled(domains.map(([board,domain])=>searchDomain(q,board,domain)));
+  const batches=await Promise.allSettled(Object.entries(BOARDS).map(([board,domain])=>searchDomain(q,board,domain)));
   const docs=batches.flatMap(result=>result.status==="fulfilled"?result.value:[]);
   const unique=[...new Map(docs.map(doc=>[doc.source_url,doc])).values()];
   const groups=new Map<string,{contest_key:string;title:string;board:string;source_url:string;description:string;status:string;documents:typeof unique}>();
