@@ -37,7 +37,7 @@ function contestKey(title:string,board:string){
 }
 
 function normalizeSearchText(value:string){
- return value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+ return value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 }
 function matchesSearch(query:string,title:string,description:string,board:string){
  const q=normalizeSearchText(query), hay=normalizeSearchText(title+" "+description);
@@ -49,7 +49,7 @@ function matchesSearch(query:string,title:string,description:string,board:string
   if(term==="seplad")return hay.includes("seplad")||(hay.includes("planejamento")&&hay.includes("para"));
   return hay.includes(term);
  });
- return matched.length===terms.length;
+ return matched.length>=Math.max(1,Math.ceil(terms.length*0.6));
 }
 
 async function searchDomain(q:string,board:string,domain:string){
@@ -90,6 +90,8 @@ export async function GET(request:NextRequest){
    const opening=ordered.find(doc=>doc.eligible_as_opening_notice);
    return {...group,source_url:opening?.source_url||group.source_url,documents:ordered};
   }).filter(group=>group.documents.some(doc=>doc.eligible_as_opening_notice)).slice(0,20);
-  return NextResponse.json({results,count:results.length,source:"official-exam-board-domains",notice:"A busca reúne documentos encontrados em domínios oficiais. O tipo do documento é uma classificação preliminar; cargos, vagas, data e liberação de gabarito dependem da análise do edital e validação administrativa."});
+  return NextResponse.json({results,count:results.length,source:"official-exam-board-domains",notice:results.length
+   ?"Resultados localizados em domínios oficiais de bancas. A classificação do documento é preliminar; cargos, vagas, datas e gabaritos dependem de análise e validação administrativa."
+   :"A busca não retornou edital nos domínios consultados. Tente o nome oficial do concurso ou selecione a banca; a ausência de resultados não confirma que o concurso não exista."});
  }catch(error){return NextResponse.json({results:[],error:error instanceof Error?error.message:"Falha na busca das bancas oficiais."},{status:503});}
 }
