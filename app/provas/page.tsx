@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type AnswerKey = { id: string; version_type: string; source_url: string; is_current: boolean; verified_by_admin: boolean };
@@ -46,7 +46,7 @@ export default function ProvasPage() {
   function changeContest(value: string) { setContestId(value); setPositionId(""); setExamId(""); setError(""); }
   function changePosition(value: string) { setPositionId(value); setExamId(""); }
 
-  async function startCandidate(event: React.FormEvent<HTMLFormElement>) {
+  async function startCandidate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!contest || !position || !exam) return;
     setStarting(true); setError("");
