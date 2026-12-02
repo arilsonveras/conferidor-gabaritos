@@ -46,24 +46,24 @@ async function downloadDocument(url: string) {
   if (isPdf) return { kind: "pdf" as const, url: finalUrl, data: buffer.toString("base64") };
 
   const html = buffer.toString("utf8");
-  const links = [...html.matchAll(/<a\\b[^>]*href=["']([^"'#]+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)]
+  const links = [...html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)]
     .map(match => {
       try {
         const target = new URL(match[1], finalUrl);
-        const label = match[2].replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim();
+        const label = match[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         return { url: target.toString(), label };
       } catch { return null; }
     })
     .filter((item): item is {url:string;label:string} => !!item && isOfficial(item.url));
-  const pdfLinks = links.filter(link => /\\.pdf(?:$|[?#])/i.test(link.url) || /edital|abertura|normas|anexo/i.test(link.label))
+  const pdfLinks = links.filter(link => /\.pdf(?:$|[?#])/i.test(link.url) || /edital|abertura|normas|anexo/i.test(link.label))
     .sort((a,b) => Number(/edital|abertura/i.test(b.label)) - Number(/edital|abertura/i.test(a.label)));
   const text = html
-    .replace(/<(script|style|noscript)[\\s\\S]*?<\\/\\1>/gi, " ")
-    .replace(/<br\\s*\\/?\\s*>|<\\/(p|div|li|tr|h[1-6])>/gi, "\\n")
+    .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?\s*>|<\/(p|div|li|tr|h[1-6])>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/[ \\t]+/g, " ").replace(/\\n\\s*\\n+/g, "\\n").trim()
+    .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim()
     .slice(0, 70000);
   if (pdfLinks.length) {
     const pdf = await downloadDocument(pdfLinks[0].url);
@@ -115,7 +115,7 @@ Se não houver prova/caderno descrito, deixe exam_types vazio. Se conteúdo prog
       data: Buffer.from(document.data, "base64")
     });
   } else {
-    content.push({ type: "text", text: "TEXTO EXTRAÍDO DA PÁGINA OFICIAL:\\n" + document.data });
+    content.push({ type: "text", text: "TEXTO EXTRAÍDO DA PÁGINA OFICIAL:\n" + document.data });
   }
 
   const result = await generateText({
@@ -164,7 +164,7 @@ export async function POST(request: NextRequest) {
     if (typeof analysis.institution === "string" && analysis.institution.trim()) updates.institution = analysis.institution.trim();
     if (typeof analysis.organizer === "string" && analysis.organizer.trim()) updates.organizer = analysis.organizer.trim();
     if (typeof analysis.notice_number === "string" && analysis.notice_number.trim()) updates.notice_number = analysis.notice_number.trim();
-    if (typeof analysis.exam_date === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(analysis.exam_date)) updates.exam_date = analysis.exam_date;
+    if (typeof analysis.exam_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(analysis.exam_date)) updates.exam_date = analysis.exam_date;
     updates.official_url = document.url;
     await supabase.from("contests").update(updates).eq("id", contest.id);
 
