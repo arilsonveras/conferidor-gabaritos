@@ -42,10 +42,10 @@ export async function POST(request: NextRequest) {
       if (pdfs.length >= 3) break;
       try {
         const found = await fetchOfficial(candidate);
-        if ("bytes" in found) pdfs.push(found);
+        if (found.bytes instanceof Buffer) pdfs.push({ url: found.url, bytes: found.bytes });
         else for (const link of found.pdfLinks || []) {
           if (pdfs.length >= 3) break;
-          try { const pdf = await fetchOfficial(link); if ("bytes" in pdf) pdfs.push(pdf); } catch {}
+          try { const pdf = await fetchOfficial(link); if (pdf.bytes instanceof Buffer) pdfs.push({ url: pdf.url, bytes: pdf.bytes }); } catch {}
         }
       } catch (e) { errors.push(e instanceof Error ? e.message : "Falha ao abrir fonte."); }
     }
