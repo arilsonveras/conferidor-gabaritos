@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
           if (/gabarito|caderno|prova|demanda|resultado|retifica|convoca|classifica/.test(path)) return -10;
           if (/edital.?de.?abertura|edital.?0?01|edital.?inicial/.test(path)) return 20;
           if (/edital/.test(path)) return 10;
-          if (/concursos\\//.test(path)) return 5;
+          if (path.includes("/concursos/")) return 5;
           return 0;
         };
         return rank(b) - rank(a);
