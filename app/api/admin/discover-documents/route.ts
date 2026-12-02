@@ -36,17 +36,6 @@ async function safeGet(start: string) {
   const html=await response.text();
   return {url,html:html.slice(0,150000),pdf:false};
 }
-function linksFrom(html:string,base:string) {
-  const found:{url:string;label:string}[]=[];
-  for(const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)){
-    try{
-      const url=new URL(decodeEntities(m[1]),base).toString();
-      const label=decodeEntities(m[2].replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()).slice(0,180);
-      if(isOfficial(url)) found.push({url,label});
-    }catch{}
-  }
-  return found;
-}
 function kind(text:string,url:string) {
   const s=(text+" "+url).toLocaleLowerCase("pt-BR");
   if(/demanda|candidato[s]?-por-vaga|rela[cç][aã]o.*vaga/.test(s)) return "Demanda";
@@ -61,20 +50,20 @@ function score(item:{url:string;label:string;kind:string}) {
   const s=(item.label+" "+item.url).toLocaleLowerCase("pt-BR");
   if(["Retificação","Demanda","Resultado / convocação","Gabarito","Caderno de prova"].includes(item.kind)) return -20;
   let n=0;
-  if(/edital.{0,20}(001|01)[/._-]?202[0-9]|edital.?n[ºo°.]?\\s*001/.test(s)) n+=12;
+  if(/edital.{0,20}(001|01)[/._-]?202[0-9]|edital.?n[ºo°.]?\s*001/.test(s)) n+=12;
   if(/edital de abertura|edital.*abertura/.test(s)) n+=10;
   if(/edital/.test(s)) n+=5;
-  if(/concursos\\//.test(s)) n+=3;
-  if(/\\.pdf(?:$|[?#])/.test(s)) n+=2;
+  if(/concursos\//.test(s)) n+=3;
+  if(/\.pdf(?:$|[?#])/.test(s)) n+=2;
   return n;
 }
 function linksFrom(html:string,base:string) {
   const found:{url:string;label:string}[]=[];
-  for(const pattern of [/<a\\b[^>]*href=["']([^"'#]+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi,/(?:href|src|data-href|data-url|data-file)=["']([^"']+)["']/gi]){
+  for(const pattern of [/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi,/(?:href|src|data-href|data-url|data-file)=["']([^"']+)["']/gi]){
     for(const m of html.matchAll(pattern)){
       try{
         const url=new URL(m[1].replace(/&amp;/g,"&"),base).toString();
-        const label=decodeEntities((m[2]||"").replace(/<[^>]+>/g," ").replace(/\\s+/g," ").trim()).slice(0,180);
+        const label=decodeEntities((m[2]||"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()).slice(0,180);
         if(isOfficial(url)) found.push({url,label});
       }catch{}
     }
@@ -109,7 +98,7 @@ export async function POST(request:NextRequest){
     }));
     for(const result of searchResults){
       if(result.status==="rejected"){searchErrors.push(result.reason instanceof Error?result.reason.message:"Falha na pesquisa");continue;}
-      const raw=[...result.value.matchAll(/<a\\b[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)];
+      const raw=[...result.value.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
       for(const m of raw){
         let target=decodeEntities(m[1]);
         try{
@@ -121,7 +110,7 @@ export async function POST(request:NextRequest){
           const parsedTarget=new URL(target); parsedTarget.hash=""; target=parsedTarget.toString();
         }catch{}
         if(!isOfficial(target)) continue;
-        const label=decodeEntities(m[2].replace(/<[^>]+>/g," ").replace(/\\s+/g," ").trim()).slice(0,180);
+        const label=decodeEntities(m[2].replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()).slice(0,180);
         const item={url:target,label:label||target,kind:kind(label,target),found_on:"Pesquisa direcionada à banca"};
         const previous=candidates.get(target);
         if(!previous||score(item)>score(previous)) candidates.set(target,item);
@@ -132,7 +121,7 @@ export async function POST(request:NextRequest){
     const first=[...candidates.values()].sort((a,b)=>score(b)-score(a)).slice(0,20);
     const expanded=[...first];
     for(const item of first.slice(0,15)){
-      if(/\\.pdf(?:$|[?#])/i.test(item.url)) continue;
+      if(/\.pdf(?:$|[?#])/i.test(item.url)) continue;
       try{
         const page=await safeGet(item.url);
         if(page.pdf) continue;
