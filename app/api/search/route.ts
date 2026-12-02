@@ -63,7 +63,8 @@ async function searchDomain(q:string,board:string,domain:string){
   const source_url=resolveUrl(raw),description=clean(item.match(/<description>([\s\S]*?)<\/description>/i)?.[1]||"");
   try{
    const parsed=new URL(source_url),actual=boardFor(parsed.hostname);
-   if(!actual||actual[0]!==board||!title)return [];\n   if(!matchesSearch(q,title,description,board))return [];
+   if(!actual||actual[0]!==board||!title)return [];
+   if(!matchesSearch(q,title,description,board))return [];
    const s=(title+" "+description).toLocaleLowerCase("pt-BR");
    if(/relação de candidatos por vaga|demanda de candidatos|candidato por vaga|gabarito extraoficial|resultado final dos aprovados/.test(s))return [];
    const docKind=kind(title,description);
@@ -84,7 +85,11 @@ export async function GET(request:NextRequest){
    if(found){found.documents.push(doc);if(doc.eligible_as_opening_notice&&!found.documents.some(x=>x.eligible_as_opening_notice&&x.source_url!==doc.source_url)){found.title=doc.title;found.source_url=doc.source_url;found.description=doc.description;}}
    else groups.set(doc.contest_key,{contest_key:doc.contest_key,title:doc.title,board:doc.board,source_url:doc.source_url,description:doc.description,status:"Aguardando análise do edital oficial",documents:[doc]});
   }
-  const results=[...groups.values()].map(group=>{\n   const ordered=group.documents.sort((a,b)=>Number(b.eligible_as_opening_notice)-Number(a.eligible_as_opening_notice));\n   const opening=ordered.find(doc=>doc.eligible_as_opening_notice);\n   return {...group,source_url:opening?.source_url||group.source_url,documents:ordered};\n  }).filter(group=>group.documents.some(doc=>doc.eligible_as_opening_notice)).slice(0,20);
+  const results=[...groups.values()].map(group=>{
+   const ordered=group.documents.sort((a,b)=>Number(b.eligible_as_opening_notice)-Number(a.eligible_as_opening_notice));
+   const opening=ordered.find(doc=>doc.eligible_as_opening_notice);
+   return {...group,source_url:opening?.source_url||group.source_url,documents:ordered};
+  }).filter(group=>group.documents.some(doc=>doc.eligible_as_opening_notice)).slice(0,20);
   return NextResponse.json({results,count:results.length,source:"official-exam-board-domains",notice:"A busca reúne documentos encontrados em domínios oficiais. O tipo do documento é uma classificação preliminar; cargos, vagas, data e liberação de gabarito dependem da análise do edital e validação administrativa."});
  }catch(error){return NextResponse.json({results:[],error:error instanceof Error?error.message:"Falha na busca das bancas oficiais."},{status:503});}
 }
