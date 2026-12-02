@@ -53,10 +53,15 @@ function matchesSearch(query:string,title:string,description:string,board:string
 }
 
 async function searchDomain(q:string,board:string,domain:string){
- const url="https://www.bing.com/search?format=rss&q="+encodeURIComponent("site:"+domain+" "+q+" (concurso OR edital OR prova OR gabarito)");
- const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; ConferidorDeGabaritos/1.0)"},cache:"no-store",signal:AbortSignal.timeout(9000)});
- if(!response.ok)return [];
- const xml=await response.text();
+ const terms=q.split(/\s+/).filter(Boolean).join(" ");
+ const queries=[\`site:\${domain} "\${terms}"\`,\`site:\${domain} \${terms} concurso edital\`,\`site:\${domain} \${terms}\`];
+ const responses=await Promise.allSettled(queries.map(async query=>{
+  const url="https://www.bing.com/search?format=rss&q="+encodeURIComponent(query);
+  const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; ConferidorDeGabaritos/1.0)"},cache:"no-store",signal:AbortSignal.timeout(7000)});
+  if(!response.ok)return "";
+  return response.text();
+ }));
+ const xml=responses.flatMap(r=>r.status==="fulfilled"?[r.value]:[]).join("\n");
  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].flatMap(match=>{
   const item=match[1],title=clean(item.match(/<title>([\s\S]*?)<\/title>/i)?.[1]||"");
   const raw=clean(item.match(/<link>([\s\S]*?)<\/link>/i)?.[1]||"");
