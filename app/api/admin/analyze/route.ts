@@ -22,7 +22,11 @@ function isOfficial(value: string) {
   } catch { return false; }
 }
 
-type DownloadedDocument =\n  | { kind: "pdf"; url: string; data: string }\n  | { kind: "text"; url: string; data: string };\n\nfunction getDb() {
+type DownloadedDocument =
+  | { kind: "pdf"; url: string; data: string }
+  | { kind: "text"; url: string; data: string };
+
+function getDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Configuração do Supabase incompleta no Vercel.");
