@@ -23,7 +23,7 @@ async function safeGet(start: string) {
   if(!isOfficial(start)) throw new Error("Domínio não autorizado.");
   let url=start, response:Response|null=null;
   for(let i=0;i<4;i++){
-    response=await fetch(url,{redirect:"manual",cache:"no-store",headers:{"User-Agent":"Mozilla/5.0 (compatible; ConferidorDeGabaritos/1.0)"},signal:AbortSignal.timeout(12000)});
+    response=await fetch(url,{redirect:"manual",cache:"no-store",headers:{"User-Agent":"Mozilla/5.0 (compatible; ConferidorDeGabaritos/1.0)"},signal:AbortSignal.timeout(8000)});
     if([301,302,303,307,308].includes(response.status)){
       const loc=response.headers.get("location"); if(!loc) break;
       url=new URL(loc,url).toString(); if(!isOfficial(url)) throw new Error("Redirecionamento para domínio externo bloqueado."); continue;
@@ -39,7 +39,7 @@ async function safeGet(start: string) {
 function kind(text:string,url:string) {
   const s=(text+" "+url).toLocaleLowerCase("pt-BR");
   if(/demanda|candidato[s]?-por-vaga|rela[cç][aã]o.*vaga/.test(s)) return "Demanda";
-  if(/retifica[cç][aã]o|retificado|altera[cç][aã]o do edital/.test(s)) return "Retificação";
+  if(/retifica[cç][aã]o|altera[cç][aã]o do edital/.test(s) && !/edital.{0,35}retificado/.test(s)) return "Retificação";
   if(/resultado|homologa[cç][aã]o|convoca[cç][aã]o|classifica[cç][aã]o/.test(s)) return "Resultado / convocação";
   if(/gabarito|resposta.*(preliminar|definitiv)|padr[aã]o de resposta/.test(s)) return "Gabarito";
   if(/prova|caderno|quest[oõ]es|tipo.?[0-9]/.test(s)) return "Caderno de prova";
@@ -120,7 +120,7 @@ export async function POST(request:NextRequest){
     // Abre primeiro páginas oficiais do concurso e documentos com maior probabilidade de serem o edital inicial.
     const first=[...candidates.values()].sort((a,b)=>score(b)-score(a)).slice(0,20);
     const expanded=[...first];
-    for(const item of first.slice(0,15)){
+    for(const item of first.slice(0,5)){
       if(/\.pdf(?:$|[?#])/i.test(item.url)) continue;
       try{
         const page=await safeGet(item.url);
