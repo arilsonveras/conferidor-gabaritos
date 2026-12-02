@@ -61,8 +61,8 @@ export default function AdminPage() {
       <div className="admin-stats"><div><strong>{stats.contests}</strong><span>Concursos</span></div><div><strong>{stats.positions}</strong><span>Cargos</span></div><div><strong>{stats.exams}</strong><span>Cadernos</span></div></div>
       {message&&<p className="notice" role="status">{message}</p>}
       <div className="search admin-card" style={{marginTop:24}}>
-        <h2>Análise automática com Gemini</h2>
-        <p>Selecione o concurso já cadastrado. O Gemini vai analisar o edital no domínio oficial da banca e extrair cargos, especialidades, vagas e estrutura de provas quando essas informações estiverem expressas no documento.</p>
+        <h2>Análise automática via Vercel AI Gateway</h2>
+        <p>Selecione o concurso já cadastrado. O Gemini 2.5 Flash, pelo Vercel AI Gateway, vai analisar o edital no domínio oficial da banca e extrair cargos, especialidades, vagas e estrutura de provas quando essas informações estiverem expressas no documento.</p>
         <label>Concurso para analisar
           <select value={selectedContest} onChange={e=>setSelectedContest(e.target.value)}>
             <option value="">Selecione o concurso</option>
