@@ -31,7 +31,15 @@ export default function ProvasPage() {
     fetch("/api/catalog").then(async response => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Falha ao carregar o catálogo.");
-      if (active) { setContests(data.results || []); if (data.message) setError(data.message); }
+      if (active) {
+        const available = data.results || [];
+        setContests(available);
+        const requestedContest = new URLSearchParams(window.location.search).get("concurso");
+        if (requestedContest && available.some((item: Contest) => item.id === requestedContest)) {
+          setContestId(requestedContest);
+        }
+        if (data.message) setError(data.message);
+      }
     }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Falha ao carregar catálogo."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
