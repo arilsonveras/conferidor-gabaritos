@@ -48,11 +48,38 @@ function linksFrom(html:string,base:string) {
   return found;
 }
 function kind(text:string,url:string) {
-  const s=(text+" "+url).toLowerCase();
+  const s=(text+" "+url).toLocaleLowerCase("pt-BR");
+  if(/demanda|candidato[s]?-por-vaga|rela[cç][aã]o.*vaga/.test(s)) return "Demanda";
+  if(/retifica[cç][aã]o|retificado|altera[cç][aã]o do edital/.test(s)) return "Retificação";
+  if(/resultado|homologa[cç][aã]o|convoca[cç][aã]o|classifica[cç][aã]o/.test(s)) return "Resultado / convocação";
   if(/gabarito|resposta.*(preliminar|definitiv)|padr[aã]o de resposta/.test(s)) return "Gabarito";
   if(/prova|caderno|quest[oõ]es|tipo.?[0-9]/.test(s)) return "Caderno de prova";
   if(/edital|abertura|anexo|conte[uú]do program[aá]tico/.test(s)) return "Edital / anexo";
   return "Documento oficial";
+}
+function score(item:{url:string;label:string;kind:string}) {
+  const s=(item.label+" "+item.url).toLocaleLowerCase("pt-BR");
+  if(["Retificação","Demanda","Resultado / convocação","Gabarito","Caderno de prova"].includes(item.kind)) return -20;
+  let n=0;
+  if(/edital.{0,20}(001|01)[/._-]?202[0-9]|edital.?n[ºo°.]?\\s*001/.test(s)) n+=12;
+  if(/edital de abertura|edital.*abertura/.test(s)) n+=10;
+  if(/edital/.test(s)) n+=5;
+  if(/concursos\\//.test(s)) n+=3;
+  if(/\\.pdf(?:$|[?#])/.test(s)) n+=2;
+  return n;
+}
+function linksFrom(html:string,base:string) {
+  const found:{url:string;label:string}[]=[];
+  for(const pattern of [/<a\\b[^>]*href=["']([^"'#]+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi,/(?:href|src|data-href|data-url|data-file)=["']([^"']+)["']/gi]){
+    for(const m of html.matchAll(pattern)){
+      try{
+        const url=new URL(m[1].replace(/&amp;/g,"&"),base).toString();
+        const label=decodeEntities((m[2]||"").replace(/<[^>]+>/g," ").replace(/\\s+/g," ").trim()).slice(0,180);
+        if(isOfficial(url)) found.push({url,label});
+      }catch{}
+    }
+  }
+  return [...new Map(found.map(x=>[x.url,x])).values()];
 }
 export async function POST(request:NextRequest){
   if(!await isAdminRequest()) return NextResponse.json({error:"Acesso não autorizado."},{status:401});
@@ -63,52 +90,64 @@ export async function POST(request:NextRequest){
     const {data:contest,error}=await supabase.from("contests").select("id,title,institution,organizer,notice_number,official_url").eq("id",body.contest_id).single();
     if(error||!contest) throw new Error("Concurso não encontrado.");
     const query=[contest.title,contest.institution,contest.organizer,contest.notice_number].filter(Boolean).join(" ");
-    const queries=[query+" edital PDF banca",query+" prova caderno PDF gabarito banca"];
+    const fgv=contest.organizer?.toLocaleLowerCase("pt-BR").includes("fgv") || contest.official_url?.includes("conhecimento.fgv.br");
+    const domains=fgv?["conhecimento.fgv.br"]:DOMAINS;
+    const queries=[
+      '"'+query+'" "edital de abertura" PDF',
+      '"'+query+'" edital 001 PDF',
+      '"'+query+'" edital completo cargos conteúdo programático',
+      ...domains.map(domain=>'site:'+domain+' "'+contest.institution+'" edital abertura'),
+      ...domains.map(domain=>'site:'+domain+'/concursos/ "'+contest.institution+'" edital')
+    ];
     const candidates=new Map<string,{url:string;label:string;kind:string;found_on:string}>();
     const searchErrors:string[]=[];
-    for(const q of queries){
-      try{
-        const searchUrl="https://www.bing.com/search?q="+encodeURIComponent(q)+"&count=20";
-        const r=await fetch(searchUrl,{headers:{"User-Agent":"Mozilla/5.0"},cache:"no-store",signal:AbortSignal.timeout(15000)});
-        if(!r.ok) throw new Error("Busca indisponível ("+r.status+").");
-        const html=(await r.text()).slice(0,350000);
-        const raw=[...html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
-        for(const m of raw){
-          let target=decodeEntities(m[1]);
-          try{
-            const parsed=new URL(target);
-            if(parsed.hostname.endsWith("bing.com")){
-              const encoded=parsed.searchParams.get("u")||"";
-              if(encoded.startsWith("a1")) target=Buffer.from(encoded.slice(2),"base64").toString("utf8");
-            }
-          }catch{}
-          if(!isOfficial(target)) continue;
-          const label=decodeEntities(m[2].replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()).slice(0,180);
-          candidates.set(target,{url:target,label:label||target,kind:kind(label,target),found_on:"Pesquisa na web"});
-        }
-      }catch(e){searchErrors.push(e instanceof Error?e.message:"Falha na pesquisa");}
+    const searchResults=await Promise.allSettled(queries.map(async q=>{
+      const searchUrl="https://www.bing.com/search?q="+encodeURIComponent(q)+"&count=30";
+      const r=await fetch(searchUrl,{headers:{"User-Agent":"Mozilla/5.0"},cache:"no-store",signal:AbortSignal.timeout(15000)});
+      if(!r.ok) throw new Error("Busca indisponível ("+r.status+").");
+      return (await r.text()).slice(0,450000);
+    }));
+    for(const result of searchResults){
+      if(result.status==="rejected"){searchErrors.push(result.reason instanceof Error?result.reason.message:"Falha na pesquisa");continue;}
+      const raw=[...result.value.matchAll(/<a\\b[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)];
+      for(const m of raw){
+        let target=decodeEntities(m[1]);
+        try{
+          const parsed=new URL(target);
+          if(parsed.hostname.endsWith("bing.com")){
+            const encoded=parsed.searchParams.get("u")||"";
+            if(encoded.startsWith("a1")) target=Buffer.from(encoded.slice(2),"base64").toString("utf8");
+          }
+          const parsedTarget=new URL(target); parsedTarget.hash=""; target=parsedTarget.toString();
+        }catch{}
+        if(!isOfficial(target)) continue;
+        const label=decodeEntities(m[2].replace(/<[^>]+>/g," ").replace(/\\s+/g," ").trim()).slice(0,180);
+        const item={url:target,label:label||target,kind:kind(label,target),found_on:"Pesquisa direcionada à banca"};
+        const previous=candidates.get(target);
+        if(!previous||score(item)>score(previous)) candidates.set(target,item);
+      }
     }
-    if(contest.official_url&&isOfficial(contest.official_url)) candidates.set(contest.official_url,{url:contest.official_url,label:"URL oficial já cadastrada",kind:kind("edital",contest.official_url),found_on:"Cadastro do concurso"});
-    const first=[...candidates.values()].slice(0,12);
+    if(contest.official_url&&isOfficial(contest.official_url)) candidates.set(contest.official_url,{url:contest.official_url,label:"Página oficial do concurso cadastrada",kind:"Página do concurso",found_on:"Cadastro do concurso"});
+    // Abre primeiro páginas oficiais do concurso e documentos com maior probabilidade de serem o edital inicial.
+    const first=[...candidates.values()].sort((a,b)=>score(b)-score(a)).slice(0,20);
     const expanded=[...first];
-    for(const item of first.slice(0,8)){
-      if(/\.pdf(?:$|[?#])/i.test(item.url)) continue;
+    for(const item of first.slice(0,15)){
+      if(/\\.pdf(?:$|[?#])/i.test(item.url)) continue;
       try{
         const page=await safeGet(item.url);
-        if(page.pdf){item.kind=kind(item.label,item.url);continue;}
-        const found=linksFrom(page.html,page.url);
-        for(const link of found){
-          const label=link.label||link.url;
-          const k=kind(label,link.url);
-          if(/\.pdf(?:$|[?#])/i.test(link.url)||k!=="Documento oficial"){
-            if(!candidates.has(link.url)) expanded.push({url:link.url,label:label||"PDF localizado na página oficial",kind:k,found_on:page.url});
-            candidates.set(link.url,{url:link.url,label:label||"PDF localizado na página oficial",kind:k,found_on:page.url});
-          }
+        if(page.pdf) continue;
+        for(const link of linksFrom(page.html,page.url)){
+          const label=link.label||link.url, k=kind(label,link.url);
+          const found={url:link.url,label,kind:k,found_on:page.url};
+          const previous=candidates.get(link.url);
+          if(!previous||score(found)>score(previous)) candidates.set(link.url,found);
+          if(!expanded.some(x=>x.url===link.url)) expanded.push(found);
         }
       }catch{}
     }
-    const results=[...new Map(expanded.concat([...candidates.values()]).map(x=>[x.url,x])).values()].slice(0,30);
-    return NextResponse.json({contest:contest.title,query,results,checked_official_domains:DOMAINS.length,search_warnings:searchErrors,notice:"Resultados filtrados para domínios oficiais autorizados. Confirme o documento antes de importar; a pesquisa não valida seu conteúdo."});
+    const results=[...new Map(expanded.concat([...candidates.values()]).map(x=>[x.url,x])).values()]
+      .sort((a,b)=>score(b)-score(a)).slice(0,40);
+    return NextResponse.json({contest:contest.title,query,results,checked_official_domains:DOMAINS.length,search_warnings:searchErrors,notice:"Busca direcionada à página oficial da banca e aos PDFs vinculados. Editais de abertura são priorizados; retificações, demandas, resultados, gabaritos e provas ficam identificados separadamente."});
   }catch(e){
     console.error("Official document discovery failed:",e);
     return NextResponse.json({error:e instanceof Error?e.message:"Falha ao localizar documentos oficiais."},{status:500});
