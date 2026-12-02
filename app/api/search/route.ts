@@ -54,7 +54,7 @@ function matchesSearch(query:string,title:string,description:string,board:string
 
 async function searchDomain(q:string,board:string,domain:string){
  const terms=q.split(/\s+/).filter(Boolean).join(" ");
- const queries=[\`site:\${domain} "\${terms}"\`,\`site:\${domain} \${terms} concurso edital\`,\`site:\${domain} \${terms}\`];
+ const queries=["site:"+domain+" \""+terms+"\"","site:"+domain+" "+terms+" concurso edital","site:"+domain+" "+terms];
  const responses=await Promise.allSettled(queries.map(async query=>{
   const url="https://www.bing.com/search?format=rss&q="+encodeURIComponent(query);
   const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; ConferidorDeGabaritos/1.0)"},cache:"no-store",signal:AbortSignal.timeout(7000)});
