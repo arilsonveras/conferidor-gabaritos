@@ -35,6 +35,23 @@ function contestKey(title:string,board:string){
  .replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();
  return board+":"+cleaned;
 }
+
+function normalizeSearchText(value:string){
+ return value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+}
+function matchesSearch(query:string,title:string,description:string,board:string){
+ const q=normalizeSearchText(query), hay=normalizeSearchText(title+" "+description);
+ const ignored=new Set(["concurso","concursos","publico","publica","edital","prova","provas","gabarito","banca","2024","2025","2026","2027","fgv","cebraspe","fcc","aocp","ibfc","vunesp","idecan","quadrix","fundatec","iades","fumarc","legalle","access"]);
+ const terms=q.split(/[^a-z0-9]+/).filter(t=>t.length>=3&&!ignored.has(t));
+ if(!terms.length)return true;
+ const matched=terms.filter(term=>{
+  if(term==="seduc")return hay.includes("seduc")||(hay.includes("educacao")&&hay.includes("para"));
+  if(term==="seplad")return hay.includes("seplad")||(hay.includes("planejamento")&&hay.includes("para"));
+  return hay.includes(term);
+ });
+ return matched.length===terms.length;
+}
+
 async function searchDomain(q:string,board:string,domain:string){
  const url="https://www.bing.com/search?format=rss&q="+encodeURIComponent("site:"+domain+" "+q+" (concurso OR edital OR prova OR gabarito)");
  const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; ConferidorDeGabaritos/1.0)"},cache:"no-store",signal:AbortSignal.timeout(9000)});
@@ -46,7 +63,7 @@ async function searchDomain(q:string,board:string,domain:string){
   const source_url=resolveUrl(raw),description=clean(item.match(/<description>([\s\S]*?)<\/description>/i)?.[1]||"");
   try{
    const parsed=new URL(source_url),actual=boardFor(parsed.hostname);
-   if(!actual||actual[0]!==board||!title)return [];
+   if(!actual||actual[0]!==board||!title)return [];\n   if(!matchesSearch(q,title,description,board))return [];
    const s=(title+" "+description).toLocaleLowerCase("pt-BR");
    if(/relação de candidatos por vaga|demanda de candidatos|candidato por vaga|gabarito extraoficial|resultado final dos aprovados/.test(s))return [];
    const docKind=kind(title,description);
@@ -67,7 +84,7 @@ export async function GET(request:NextRequest){
    if(found){found.documents.push(doc);if(doc.eligible_as_opening_notice&&!found.documents.some(x=>x.eligible_as_opening_notice&&x.source_url!==doc.source_url)){found.title=doc.title;found.source_url=doc.source_url;found.description=doc.description;}}
    else groups.set(doc.contest_key,{contest_key:doc.contest_key,title:doc.title,board:doc.board,source_url:doc.source_url,description:doc.description,status:"Aguardando análise do edital oficial",documents:[doc]});
   }
-  const results=[...groups.values()].map(group=>({...group,documents:group.documents.sort((a,b)=>Number(b.eligible_as_opening_notice)-Number(a.eligible_as_opening_notice))})).slice(0,20);
+  const results=[...groups.values()].map(group=>{\n   const ordered=group.documents.sort((a,b)=>Number(b.eligible_as_opening_notice)-Number(a.eligible_as_opening_notice));\n   const opening=ordered.find(doc=>doc.eligible_as_opening_notice);\n   return {...group,source_url:opening?.source_url||group.source_url,documents:ordered};\n  }).filter(group=>group.documents.some(doc=>doc.eligible_as_opening_notice)).slice(0,20);
   return NextResponse.json({results,count:results.length,source:"official-exam-board-domains",notice:"A busca reúne documentos encontrados em domínios oficiais. O tipo do documento é uma classificação preliminar; cargos, vagas, data e liberação de gabarito dependem da análise do edital e validação administrativa."});
  }catch(error){return NextResponse.json({results:[],error:error instanceof Error?error.message:"Falha na busca das bancas oficiais."},{status:503});}
 }
