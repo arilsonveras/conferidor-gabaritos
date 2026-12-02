@@ -24,8 +24,21 @@ async function fetchOfficial(url: string) {
     if (!bytes.length || bytes.length > 15 * 1024 * 1024) throw new Error("Documento vazio ou maior que 15 MB.");
     if (bytes.subarray(0,5).toString() === "%PDF-") return { url: current, bytes };
     const html = bytes.toString("utf8");
-    const links = [...html.matchAll(/href\s*=\s*["']([^"']+\.pdf(?:\?[^"']*)?)["']/gi)].map(m => { try { return new URL(m[1].replace(/&amp;/g,"&"), current).toString(); } catch { return ""; } }).filter(link => link && isOfficial(link));
-    return { url: current, pdfLinks: [...new Set(links)].slice(0,8) };
+    const links = [...html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)].flatMap(m => {
+      try {
+        const linkUrl = new URL(m[1].replace(/&amp;/g,"&"), current).toString();
+        const label = m[2].replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim();
+        return isOfficial(linkUrl) && (/\.pdf(?:$|[?#])/i.test(linkUrl) || /edital|abertura|anexo|vers[aã]o acess[ií]vel/i.test(label))
+          ? [{url:linkUrl,label}] : [];
+      } catch { return []; }
+    });
+    const uniqueLinks = [...new Map(links.map(link => [link.url,link])).values()];
+    uniqueLinks.sort((a,b) => {
+      const rank = (label:string) => /gabarito|caderno|prova|demanda|resultado|retifica[cç][aã]o|convoca[cç][aã]o/i.test(label) ? -10
+        : /edital.{0,30}(abertura|concurso)|abertura|edital/i.test(label) ? 10 : 0;
+      return rank(b.label)-rank(a.label);
+    });
+    return { url: current, pdfLinks: uniqueLinks.slice(0,20) };
   }
   throw new Error("Muitos redirecionamentos.");
 }
@@ -56,13 +69,13 @@ export async function POST(request: NextRequest) {
     const pdfs: Array<{url:string;bytes:Buffer}> = [];
     const errors: string[] = [];
     for (const candidate of candidates) {
-      if (pdfs.length >= 5) break;
+      if (pdfs.length >= 8) break;
       try {
         const found = await fetchOfficial(candidate);
         if (found.bytes instanceof Buffer) pdfs.push({ url: found.url, bytes: found.bytes });
         else for (const link of found.pdfLinks || []) {
-          if (pdfs.length >= 5) break;
-          try { const pdf = await fetchOfficial(link); if (pdf.bytes instanceof Buffer) pdfs.push({ url: pdf.url, bytes: pdf.bytes }); } catch {}
+          if (pdfs.length >= 8) break;
+          try { const pdf = await fetchOfficial(link.url); if (pdf.bytes instanceof Buffer) pdfs.push({ url: pdf.url, bytes: pdf.bytes }); } catch {}
         }
       } catch (e) { errors.push(e instanceof Error ? e.message : "Falha ao abrir fonte."); }
     }
