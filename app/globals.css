@@ -25,3 +25,19 @@
 .verified-panel h3{font:700 18px Manrope;margin:0 0 12px}
 .verified-panel hr{border:0;border-top:1px solid var(--line);margin:24px 0}
 @media(max-width:520px){.result-summary{grid-template-columns:repeat(2,1fr)}.answer-options{gap:6px}.answer-options button{min-width:40px;padding:7px 10px}}
+
+
+/* Public ranking */
+.ranking-list{display:grid;gap:10px;margin:28px 0}
+.ranking-row{display:grid;grid-template-columns:56px 1fr auto;align-items:center;gap:16px;background:white;border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.ranking-place{font:800 22px Manrope;color:var(--green)}
+.ranking-person{display:grid;gap:5px;min-width:0}
+.ranking-person strong{font:700 15px Manrope;overflow-wrap:anywhere}
+.ranking-person span,.ranking-score span{font-size:12px;color:var(--muted)}
+.ranking-score{text-align:right;display:grid;gap:4px}
+.ranking-score strong{font:800 20px Manrope;color:var(--green)}
+.ranking-note{font-size:13px;line-height:1.6;color:var(--muted);margin:24px 0}
+.ranking-back,.ranking-link{display:inline-flex;align-items:center;color:var(--green);font-weight:700;text-decoration:none;font-size:14px;margin:12px 0}
+.ranking-actions{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:18px}
+.ranking-actions button{min-height:44px}
+@media(max-width:520px){.ranking-row{grid-template-columns:42px 1fr auto;padding:14px 12px;gap:10px}.ranking-person strong{font-size:13px}.ranking-score strong{font-size:17px}}
