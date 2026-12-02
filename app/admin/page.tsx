@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
-type Contest = { id:string; title:string; institution:string|null; organizer:string|null; status:string; positions:Array<{id:string;name:string;specialty:string|null;exam_types:Array<{id:string;code:string;question_count:number;structure_status:string;questions:Array<{id:string}>;answer_key_versions:Array<{id:string;version_type:string;is_current:boolean;verified_by_admin:boolean}>}>}> };
+type Contest = { id:string; title:string; institution:string|null; organizer:string|null; status:string; positions:Array<{id:string;name:string;specialty:string|null;exam_types:Array<{id:string;code:string;question_count:number;structure_status:string;questions:Array<{id:string}>;answer_key_versions:Array<{id:string;version_type:string;is_current:boolean;verified_by_admin:boolean;verified_automatically?:boolean;answers?:Record<string,string>;source_url?:string;extraction_confidence?:number|null}>}>}> };
 
 export default function AdminPage() {
   const [authenticated,setAuthenticated]=useState(false);
@@ -20,6 +20,8 @@ export default function AdminPage() {
   const [examForm,setExamForm]=useState({code:"",question_count:"",alternatives:"A,B,C,D,E"});
   const [questionsJson,setQuestionsJson]=useState("");
   const [keyForm,setKeyForm]=useState({version_type:"final",source_url:"",answers:""});
+  const [importForm,setImportForm]=useState({document_type:"booklet",version_type:"final",document_url:""});
+  const [importResult,setImportResult]=useState<any>(null);
   const positions=contests.find(c=>c.id===selectedContest)?.positions||[];
   const exams=positions.find(p=>p.id===selectedPosition)?.exam_types||[];
   const chosenExam=exams.find(e=>e.id===selectedExam);
@@ -50,6 +52,19 @@ export default function AdminPage() {
     }catch(e){setMessage(e instanceof Error?e.message:"Falha na análise automática.");}
     finally{setBusy(false);}
   }
+  async function importOfficialDocument(e:FormEvent){
+    e.preventDefault();
+    if(!selectedExam){setMessage("Selecione o caderno que receberá o documento.");return;}
+    setBusy(true);setMessage("");setImportResult(null);
+    try{
+      const response=await fetch("/api/admin/import-document",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...importForm,exam_type_id:selectedExam})});
+      const data=await response.json();setImportResult(data);
+      if(!response.ok)throw new Error(data.error||"Falha na importação.");
+      setMessage(data.saved?data.message:(data.warning||"A extração não foi salva."));
+      await load();
+    }catch(e){setMessage(e instanceof Error?e.message:"Falha na importação automática.");}
+    finally{setBusy(false);}
+  }
   async function submitQuestions(e:FormEvent){e.preventDefault();try{const parsed=JSON.parse(questionsJson);await action({action:"import_questions",exam_type_id:selectedExam,questions:parsed});}catch(e){setMessage(e instanceof Error?e.message:"JSON de questões inválido.");}}
   async function submitKey(e:FormEvent){e.preventDefault();try{const parsed=JSON.parse(keyForm.answers);await action({action:"create_answer_key",exam_type_id:selectedExam,...keyForm,answers:parsed});}catch(e){setMessage(e instanceof Error?e.message:"JSON do gabarito inválido.");}}
 
@@ -73,6 +88,24 @@ export default function AdminPage() {
         <button type="button" disabled={busy||!selectedContest} onClick={analyzeNotice}>{busy?"Analisando documento...":"Analisar edital e cadastrar automaticamente"}</button>
         {analysisResult&&<pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12,marginTop:16,padding:14,background:"rgba(127,127,127,.10)",borderRadius:10}}>{analysisResult}</pre>}
         <p className="admin-help">A análise não publica automaticamente. Editais incompletos, retificações isoladas e documentos de demanda serão recusados. Questões e gabaritos só serão importados após análise dos respectivos documentos oficiais.</p>
+      </div>
+    </section>
+    <section className="search admin-card" style={{marginTop:24}}>
+      <h2>Importar caderno ou gabarito oficial com IA</h2>
+      <p>Informe o link direto do PDF publicado pela banca. O Gemini extrai os dados e salva somente quando a sequência estiver completa. O resultado fica pendente de conferência administrativa.</p>
+      <form className="search" onSubmit={importOfficialDocument}>
+        <label>Caderno de prova<select required value={selectedExam} onChange={e=>setSelectedExam(e.target.value)}><option value="">Selecione</option>{contests.flatMap(c=>c.positions.flatMap(pos=>pos.exam_types.map(ex=><option key={ex.id} value={ex.id}>{c.title} · {pos.name} · {ex.code}</option>)))}</select></label>
+        <label>Documento<select value={importForm.document_type} onChange={e=>setImportForm({...importForm,document_type:e.target.value})}><option value="booklet">Caderno de questões (PDF)</option><option value="answer_key">Gabarito oficial (PDF)</option></select></label>
+        {importForm.document_type==="answer_key"&&<label>Versão do gabarito<select value={importForm.version_type} onChange={e=>setImportForm({...importForm,version_type:e.target.value})}><option value="preliminary">Preliminar</option><option value="final">Definitivo</option><option value="corrected">Definitivo corrigido</option></select></label>}
+        <label>Link direto do PDF oficial<input required type="url" value={importForm.document_url} onChange={e=>setImportForm({...importForm,document_url:e.target.value})} placeholder="https://.../prova.pdf"/></label>
+        <button disabled={busy||!selectedExam}>{busy?"Baixando e analisando PDF...":"Analisar e importar documento"}</button>
+      </form>
+      {importResult&&<pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12,marginTop:16,padding:14,background:"rgba(127,127,127,.10)",borderRadius:10}}>{JSON.stringify(importResult,null,2)}</pre>}
+      <p className="admin-help">Somente domínios oficiais autorizados, HTTPS e PDFs de até 15 MB. Questões incompletas não são gravadas. Gabaritos importados não ficam ativos até aprovação manual.</p>
+      <div style={{marginTop:20}}>
+        <h3>Gabaritos aguardando aprovação</h3>
+        {contests.flatMap(c=>c.positions.flatMap(pos=>pos.exam_types.flatMap(ex=>ex.answer_key_versions.filter(k=>!k.verified_by_admin&&!k.verified_automatically).map(k=><article key={k.id} style={{padding:"12px 0",borderTop:"1px solid var(--border, #ddd)"}}><strong>{c.title} · {pos.name} · {ex.code}</strong><p className="admin-help">{k.version_type} · {Object.keys(k.answers||{}).length}/{ex.question_count} respostas · Confiança: {k.extraction_confidence==null?"não informada":Math.round(Number(k.extraction_confidence)*100)+"%"}</p><a href={k.source_url} target="_blank" rel="noreferrer">Conferir PDF oficial</a><button type="button" style={{marginTop:8}} disabled={busy} onClick={()=>{if(confirm("Você conferiu visualmente todas as respostas com o PDF oficial?"))action({action:"approve_extracted_key",answer_key_id:k.id});}}>Aprovar após conferência</button></article>))))}
+        {!contests.some(c=>c.positions.some(pos=>pos.exam_types.some(ex=>ex.answer_key_versions.some(k=>!k.verified_by_admin&&!k.verified_automatically))))&&<p className="admin-help">Nenhum gabarito pendente.</p>}
       </div>
     </section>
     <section className="admin-grid">
