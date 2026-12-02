@@ -10,7 +10,7 @@ export default function AdminPage() {
   const [password,setPassword]=useState("");
   const [contests,setContests]=useState<Contest[]>([]);
   const [message,setMessage]=useState("");
-  const [busy,setBusy]=useState(false);
+  const [busy,setBusy]=useState(false);\n  const [analysisResult,setAnalysisResult]=useState("");
   const [selectedContest,setSelectedContest]=useState("");
   const [selectedPosition,setSelectedPosition]=useState("");
   const [selectedExam,setSelectedExam]=useState("");
@@ -34,6 +34,21 @@ export default function AdminPage() {
 
   async function login(e:FormEvent){e.preventDefault();setBusy(true);setMessage("");try{const r=await fetch("/api/admin/session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});const d=await r.json();if(!r.ok)throw new Error(d.error);setAuthenticated(true);setPassword("");await load();}catch(e){setMessage(e instanceof Error?e.message:"Falha no acesso.");}finally{setBusy(false);}}
   async function action(body:Record<string,unknown>){setBusy(true);setMessage("");try{const r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.error||"Operação não concluída.");setMessage("Operação realizada com sucesso.");await load();if(body.action==="create_contest")setContestForm({title:"",institution:"",organizer:"",notice_number:"",official_url:"",exam_date:""});if(body.action==="create_position")setPositionForm({name:"",specialty:"",vacancies:""});if(body.action==="create_exam_type")setExamForm({code:"",question_count:"",alternatives:"A,B,C,D,E"});}catch(e){setMessage(e instanceof Error?e.message:"Falha na operação.");}finally{setBusy(false);}}
+  async function analyzeNotice(){
+    if(!selectedContest){setMessage("Selecione o concurso cadastrado para analisar.");return;}
+    setBusy(true);setMessage("");setAnalysisResult("");
+    try{
+      const response=await fetch("/api/admin/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contest_id:selectedContest})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Falha na análise do edital.");
+      setAnalysisResult(JSON.stringify(data,null,2));
+      setMessage(data.eligible
+        ? "Análise concluída. Cargos e cadernos identificados foram importados como rascunho."
+        : "Documento analisado, mas não foi aceito como edital de abertura completo. Nenhum cargo foi cadastrado.");
+      await load();
+    }catch(e){setMessage(e instanceof Error?e.message:"Falha na análise automática.");}
+    finally{setBusy(false);}
+  }
   async function submitQuestions(e:FormEvent){e.preventDefault();try{const parsed=JSON.parse(questionsJson);await action({action:"import_questions",exam_type_id:selectedExam,questions:parsed});}catch(e){setMessage(e instanceof Error?e.message:"JSON de questões inválido.");}}
   async function submitKey(e:FormEvent){e.preventDefault();try{const parsed=JSON.parse(keyForm.answers);await action({action:"create_answer_key",exam_type_id:selectedExam,...keyForm,answers:parsed});}catch(e){setMessage(e instanceof Error?e.message:"JSON do gabarito inválido.");}}
 
@@ -45,6 +60,19 @@ export default function AdminPage() {
     <section className="admin-hero"><div className="eyebrow">GESTÃO DO CATÁLOGO</div><h1>Administração</h1><p>Cadastre os dados extraídos dos documentos oficiais. A publicação só é liberada após validação do caderno e do gabarito.</p>
       <div className="admin-stats"><div><strong>{stats.contests}</strong><span>Concursos</span></div><div><strong>{stats.positions}</strong><span>Cargos</span></div><div><strong>{stats.exams}</strong><span>Cadernos</span></div></div>
       {message&&<p className="notice" role="status">{message}</p>}
+      <div className="search admin-card" style={{marginTop:24}}>
+        <h2>Análise automática com Gemini</h2>
+        <p>Selecione o concurso já cadastrado. O Gemini vai analisar o edital no domínio oficial da banca e extrair cargos, especialidades, vagas e estrutura de provas quando essas informações estiverem expressas no documento.</p>
+        <label>Concurso para analisar
+          <select value={selectedContest} onChange={e=>setSelectedContest(e.target.value)}>
+            <option value="">Selecione o concurso</option>
+            {contests.map(c=><option key={c.id} value={c.id}>{c.title} — {c.organizer||"Banca não informada"}</option>)}
+          </select>
+        </label>
+        <button type="button" disabled={busy||!selectedContest} onClick={analyzeNotice}>{busy?"Analisando documento...":"Analisar edital e cadastrar automaticamente"}</button>
+        {analysisResult&&<pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:12,marginTop:16,padding:14,background:"rgba(127,127,127,.10)",borderRadius:10}}>{analysisResult}</pre>}
+        <p className="admin-help">A análise não publica automaticamente. Editais incompletos, retificações isoladas e documentos de demanda serão recusados. Questões e gabaritos só serão importados após análise dos respectivos documentos oficiais.</p>
+      </div>
     </section>
     <section className="admin-grid">
       <form className="search admin-card" onSubmit={e=>{e.preventDefault();action({action:"create_contest",...contestForm});}}><h2>1. Cadastrar concurso</h2>
