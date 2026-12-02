@@ -24,6 +24,7 @@ export default function AdminPage() {
   const [importResult,setImportResult]=useState<any>(null);
   const [discoveryResults,setDiscoveryResults]=useState<any[]>([]);
   const [discoveryNotice,setDiscoveryNotice]=useState("");
+  const [classificationResult,setClassificationResult]=useState<any>(null);
   const positions=contests.find(c=>c.id===selectedContest)?.positions||[];
   const exams=positions.find(p=>p.id===selectedPosition)?.exam_types||[];
   const chosenExam=exams.find(e=>e.id===selectedExam);
@@ -65,6 +66,25 @@ export default function AdminPage() {
       setDiscoveryNotice(data.notice||"");
       setMessage((data.results||[]).length+" documento(s) oficial(is) localizado(s).");
     }catch(e){setMessage(e instanceof Error?e.message:"Falha ao localizar documentos oficiais.");}
+    finally{setBusy(false);}
+  }
+  async function identifyOfficialDocument(item:any){
+    if(!selectedContest){setMessage("Selecione o concurso antes de identificar o documento.");return;}
+    setBusy(true);setMessage("");setClassificationResult(null);
+    try{
+      const response=await fetch("/api/admin/classify-document",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contest_id:selectedContest,document_url:item.url})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Falha ao identificar documento.");
+      setClassificationResult(data);
+      if(!data.matched){
+        setMessage("A IA não conseguiu associar este PDF a um caderno com segurança. Nenhum caderno foi selecionado.");
+        return;
+      }
+      setSelectedExam(data.exam_type_id);
+      setImportForm({document_url:item.url,document_type:data.document_type,version_type:data.version_type||"final"});
+      setMessage("Documento identificado: "+data.position+(data.specialty?" — "+data.specialty:"")+" · "+(data.booklet_code||"caderno correspondente")+". Confira a identificação antes de importar.");
+      document.getElementById("official-pdf-import")?.scrollIntoView({behavior:"smooth",block:"center"});
+    }catch(e){setMessage(e instanceof Error?e.message:"Falha ao identificar o documento.");}
     finally{setBusy(false);}
   }
   async function importOfficialDocument(e:FormEvent){
@@ -111,12 +131,13 @@ export default function AdminPage() {
       <label>Concurso para pesquisar<select value={selectedContest} onChange={e=>{setSelectedContest(e.target.value);setDiscoveryResults([]);}}><option value="">Selecione o concurso</option>{contests.map(c=><option key={c.id} value={c.id}>{c.title} — {c.organizer||"Banca não informada"}</option>)}</select></label>
       <button type="button" disabled={busy||!selectedContest} onClick={discoverOfficialDocuments}>{busy?"Pesquisando páginas oficiais...":"Pesquisar documentos oficiais"}</button>
       {discoveryNotice&&<p className="admin-help">{discoveryNotice}</p>}
+      {classificationResult&&<p className="admin-help">Última identificação: {classificationResult.matched?"correspondência confirmada":"sem correspondência segura"} · Confiança: {classificationResult.confidence==null?"não informada":Math.round(classificationResult.confidence*100)+"%"} · {classificationResult.reason}</p>}
       {discoveryResults.length>0&&<div style={{marginTop:16,display:"grid",gap:12}}>
         {discoveryResults.map((item:any)=><article key={item.url} style={{padding:12,border:"1px solid var(--border, #ddd)",borderRadius:10}}>
           <strong>{item.kind}</strong><p style={{margin:"6px 0"}}>{item.label}</p>
           <p className="admin-help">Origem: {item.found_on}</p>
           <a href={item.url} target="_blank" rel="noreferrer">Abrir documento oficial</a>
-          <button type="button" className="secondary-button" style={{marginTop:8}} onClick={()=>{setImportForm({...importForm,document_url:item.url,document_type:item.kind==="Gabarito"?"answer_key":"booklet"});document.getElementById("official-pdf-import")?.scrollIntoView({behavior:"smooth",block:"center"});}}>Usar este link na importação</button>
+          <button type="button" className="secondary-button" style={{marginTop:8}} disabled={busy} onClick={()=>identifyOfficialDocument(item)}>Identificar cargo e caderno com IA</button>
         </article>)}
       </div>}
       {discoveryResults.length===0&&discoveryNotice&&<p className="admin-help">Nenhum documento oficial foi encontrado nesta pesquisa. Você pode tentar novamente mais tarde.</p>}
