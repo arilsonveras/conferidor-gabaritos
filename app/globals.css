@@ -41,3 +41,33 @@
 .ranking-actions{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:18px}
 .ranking-actions button{min-height:44px}
 @media(max-width:520px){.ranking-row{grid-template-columns:42px 1fr auto;padding:14px 12px;gap:10px}.ranking-person strong{font-size:13px}.ranking-score strong{font-size:17px}}
+
+
+/* Administrative area */
+.admin-shell{max-width:1240px}
+.admin-login{max-width:520px;margin:90px auto}
+.admin-login h1,.admin-hero h1{font:800 clamp(36px,5vw,54px)/1.1 Manrope,sans-serif;letter-spacing:-2px;margin:0 0 14px}
+.admin-login>p,.admin-hero>p{color:var(--muted);line-height:1.65}
+.admin-login .search{margin-top:28px}
+.admin-login .search button{min-height:46px}
+.admin-header{display:flex;align-items:center;gap:18px}
+.secondary-button{background:#edf3ef;color:var(--green);border:1px solid #dce7e0;min-height:38px;padding:0 14px}
+.admin-hero{max-width:900px;margin:54px auto 34px}
+.admin-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px}
+.admin-stats div{background:white;border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:4px}
+.admin-stats strong{font:800 28px Manrope;color:var(--green)}
+.admin-stats span,.admin-help{font-size:12px;color:var(--muted)}
+.admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.admin-card{box-shadow:none;padding:22px}
+.admin-card h2,.admin-list h2{font:700 19px Manrope;margin:0 0 18px}
+.admin-card label{display:block;margin:12px 0;font-size:12px;font-weight:700}
+.admin-card input,.admin-card select,.admin-card textarea{display:block;width:100%;margin-top:7px;padding:12px;border:1px solid #dce4df;border-radius:8px;background:white;font:14px 'DM Sans',sans-serif;outline-color:var(--green)}
+.admin-card textarea{resize:vertical;line-height:1.5}
+.admin-card button{min-height:44px;margin-top:8px}
+.admin-card hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+.admin-list{margin:42px 0 26px}
+.admin-list article{display:flex;align-items:center;justify-content:space-between;gap:14px;background:white;border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:9px 0}
+.admin-list article div{display:grid;gap:5px;min-width:0}
+.admin-list article strong{font:700 14px Manrope}
+.admin-list article span{font-size:12px;color:var(--muted)}
+@media(max-width:760px){.admin-grid{grid-template-columns:1fr}.admin-hero{margin-top:40px}.admin-header{gap:8px}.admin-header .top-note{font-size:9px;letter-spacing:1px}}
