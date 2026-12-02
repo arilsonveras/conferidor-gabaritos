@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateText } from "ai";
+import { generateGeminiText } from "@/lib/gemini";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -58,8 +58,8 @@ Não confunda retificação, convocação, demanda de candidatos por vaga, resul
 Responda SOMENTE JSON:
 {"document_type":"edital_abertura|retificacao|demanda|resultado|outro","contest_title":"título oficial ou null","positions":[{"name":"cargo","specialty":"especialidade ou null","vacancies":null,"subjects":["disciplina"]}],"exam_date":"YYYY-MM-DD ou null","confidence":0.0,"notes":"limitações curtas"}
 Use lista vazia ou null quando não houver informação. `;
-      const result = await generateText({ model: "google/gemini-2.5-flash", messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "file", mediaType: "application/pdf", data: pdf.bytes }] }], temperature: 0, maxOutputTokens: 5000, abortSignal: AbortSignal.timeout(45000) });
-      const parsed = JSON.parse((result.text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+      const result = await generateGeminiText({ prompt, pdf: pdf.bytes, maxOutputTokens: 5000 });
+      const parsed = JSON.parse(result.trim().replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, ""));
       const confidence = Number(parsed.confidence);
       if (parsed.document_type !== "edital_abertura") { lastNotes = parsed.notes || "Este documento não é o edital de abertura."; continue; }
       const positions = Array.isArray(parsed.positions) ? parsed.positions.filter((p: any) => typeof p.name === "string" && p.name.trim()).map((p: any) => ({ name: p.name.trim().slice(0,180), specialty: typeof p.specialty === "string" ? p.specialty.slice(0,180) : null, vacancies: Number.isInteger(p.vacancies) && p.vacancies >= 0 ? p.vacancies : null, subjects: Array.isArray(p.subjects) ? p.subjects.filter((s: any) => typeof s === "string").slice(0,50) : [] })) : [];
