@@ -48,7 +48,7 @@ export default function Home() {
     <main className="shell">
       <header className="top">
         <a className="brand" href="/">CG<span>.</span></a>
-        <span className="top-note">CONFERIDOR DE GABARITOS</span>
+        <nav className="top-nav"><a href="/provas">Selecionar prova</a><span className="top-note">CONFERIDOR DE GABARITOS</span></nav>
       </header>
 
       <section className="hero">
