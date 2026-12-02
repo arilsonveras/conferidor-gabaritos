@@ -2,13 +2,13 @@
 import {FormEvent,useEffect,useMemo,useState} from "react";
 type Exam={id:string;code:string;question_count:number};
 type Position={id:string;name:string;specialty:string|null;vacancies:number|null;exam_types:Exam[]};
-type Contest={id:string;title:string;institution:string|null;organizer:string|null;notice_number:string|null;official_url:string;exam_date:string|null;positions:Position[]};
+type Contest={id:string;title:string;institution:string|null;organizer:string|null;notice_number:string|null;official_url:string;exam_date:string|null;positions:Position[]};\ntype SearchResult={contest_key:string;title:string;board:string;source_url:string;description:string;status:string;documents:Array<{title:string;source_url:string;board:string;description:string;kind:string;eligible_as_opening_notice:boolean}>};
 function dateLabel(v:string|null){if(!v)return "Data não informada no edital";const d=new Date(v+"T12:00:00");return Number.isNaN(d.getTime())?"Data não informada no edital":d.toLocaleDateString("pt-BR");}
 export default function Home(){
- const [contests,setContests]=useState<Contest[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[query,setQuery]=useState(""),[term,setTerm]=useState("");
+ const [contests,setContests]=useState<Contest[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[query,setQuery]=useState(""),[term,setTerm]=useState(""),[webResults,setWebResults]=useState<SearchResult[]>([]),[webLoading,setWebLoading]=useState(false),[webError,setWebError]=useState("");
  useEffect(()=>{let active=true;fetch("/api/catalog",{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Não foi possível carregar os concursos.");if(active)setContests(Array.isArray(d.results)?d.results:[]);}).catch(e=>{if(active)setError(e instanceof Error?e.message:"Falha ao carregar concursos.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
  const filtered=useMemo(()=>{const q=term.trim().toLocaleLowerCase("pt-BR");return q?contests.filter(c=>[c.title,c.institution,c.organizer,c.notice_number].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR").includes(q)):contests;},[contests,term]);
- function search(e:FormEvent){e.preventDefault();setTerm(query);}
+ async function search(e:FormEvent){e.preventDefault();const value=query.trim();setTerm(value);setWebResults([]);setWebError("");if(value.length<3)return;setWebLoading(true);try{const r=await fetch("/api/search?q="+encodeURIComponent(value),{cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.error||"Falha na busca oficial.");setWebResults(Array.isArray(d.results)?d.results:[]);}catch(err){setWebError(err instanceof Error?err.message:"Não foi possível pesquisar nas bancas.");}finally{setWebLoading(false);}}
  return <main className="shell home-shell">
  <header className="top"><a className="brand" href="/">CG<span>.</span></a><nav className="top-nav"><a href="/provas">Todos os concursos</a><span className="top-note">CONFERIDOR DE GABARITOS</span></nav></header>
  <section className="home-hero"><div className="eyebrow">CONFERÊNCIA DE GABARITOS OFICIAIS</div><h1>Encontre sua prova. Confira suas respostas.</h1><p className="home-intro">Escolha um concurso recente, selecione seu cargo e caderno e informe suas respostas. Tudo em um só lugar.</p>
