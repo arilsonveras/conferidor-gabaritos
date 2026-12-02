@@ -10,7 +10,8 @@ export default function AdminPage() {
   const [password,setPassword]=useState("");
   const [contests,setContests]=useState<Contest[]>([]);
   const [message,setMessage]=useState("");
-  const [busy,setBusy]=useState(false);\n  const [analysisResult,setAnalysisResult]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [analysisResult,setAnalysisResult]=useState("");
   const [selectedContest,setSelectedContest]=useState("");
   const [selectedPosition,setSelectedPosition]=useState("");
   const [selectedExam,setSelectedExam]=useState("");
