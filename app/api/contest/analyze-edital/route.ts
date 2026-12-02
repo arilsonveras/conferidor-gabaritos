@@ -39,18 +39,29 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const title = typeof body.title === "string" ? body.title.slice(0,180) : "";
     const supplied = Array.isArray(body.source_urls) ? body.source_urls : [body.source_url];
-    const candidates: string[] = Array.from(new Set<string>(supplied.filter((u: unknown): u is string => typeof u === "string" && isOfficial(u)))).slice(0,8);
+    const candidates: string[] = Array.from(new Set<string>(supplied.filter((u: unknown): u is string => typeof u === "string" && isOfficial(u))))
+      .sort((a, b) => {
+        const rank = (value: string) => {
+          const path = new URL(value).pathname.toLocaleLowerCase("pt-BR");
+          if (/gabarito|caderno|prova|demanda|resultado|retifica|convoca|classifica/.test(path)) return -10;
+          if (/edital.?de.?abertura|edital.?0?01|edital.?inicial/.test(path)) return 20;
+          if (/edital/.test(path)) return 10;
+          if (/concursos\\//.test(path)) return 5;
+          return 0;
+        };
+        return rank(b) - rank(a);
+      }).slice(0,8);
     if (!title || !candidates.length) return NextResponse.json({ error: "Concurso ou fontes oficiais inválidas." }, { status: 400 });
 
     const pdfs: Array<{url:string;bytes:Buffer}> = [];
     const errors: string[] = [];
     for (const candidate of candidates) {
-      if (pdfs.length >= 3) break;
+      if (pdfs.length >= 5) break;
       try {
         const found = await fetchOfficial(candidate);
         if (found.bytes instanceof Buffer) pdfs.push({ url: found.url, bytes: found.bytes });
         else for (const link of found.pdfLinks || []) {
-          if (pdfs.length >= 3) break;
+          if (pdfs.length >= 5) break;
           try { const pdf = await fetchOfficial(link); if (pdf.bytes instanceof Buffer) pdfs.push({ url: pdf.url, bytes: pdf.bytes }); } catch {}
         }
       } catch (e) { errors.push(e instanceof Error ? e.message : "Falha ao abrir fonte."); }
