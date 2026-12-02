@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { generateText } from "ai";
+import { generateGeminiText } from "@/lib/gemini";
 import { isAdminRequest } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
@@ -50,8 +50,8 @@ CADERNOS CANDIDATOS (use somente os IDs abaixo): ${JSON.stringify(candidates)}
 Identifique se o PDF é caderno de questões ou gabarito. Leia capa, cabeçalho, cargo/especialidade, código/cor/tipo do caderno e quantidade de questões.
 Responda SOMENTE JSON neste formato: {"document_kind":"booklet|answer_key|other","version_type":"preliminary|final|corrected|null","matched_exam_type_id":"ID exato ou null","detected_position":"texto ou null","detected_specialty":"texto ou null","detected_booklet_code":"texto ou null","detected_question_count":0,"confidence":0.0,"reason":"justificativa curta"}.
 Regras: jamais invente. Só informe matched_exam_type_id se o PDF identificar inequivocamente o mesmo concurso, cargo/especialidade e tipo/código de caderno. Quantidade de questões deve ser compatível. Se houver ambiguidade, documento de outro concurso, edital, retificação, lista de demanda ou informação insuficiente, use null. Confidence entre 0 e 1. `;
-    const result=await generateText({model:"google/gemini-2.5-flash",messages:[{role:"user",content:[{type:"text",text:prompt},{type:"file",mediaType:"application/pdf",data:bytes}]}],temperature:0,maxOutputTokens:1800,abortSignal:AbortSignal.timeout(50000)});
-    const parsed=JSON.parse((result.text||"").trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,""));
+    const result=await generateGeminiText({prompt,pdf:bytes,maxOutputTokens:1800});
+    const parsed=JSON.parse(result.trim().replace(/^```(?:json)?\\s*/i,"").replace(/\\s*```$/,""));
     const candidate=candidates.find((x:any)=>x.exam_type_id===parsed.matched_exam_type_id);
     const confidence=Number(parsed.confidence);
     const matched=!!candidate&&confidence>=0.85&&["booklet","answer_key"].includes(parsed.document_kind)&&Number(parsed.detected_question_count)===Number(candidate.question_count);
